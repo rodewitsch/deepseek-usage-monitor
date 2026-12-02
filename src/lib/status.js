@@ -163,12 +163,34 @@ export function statusHasTrouble(status) {
   return status ? severityOf(status.level) >= TROUBLE : false;
 }
 
-/** Strips the `中文（English）` duplication used by the DeepSeek status page. */
+const CJK = /[\u4e00-\u9fff]/;
+/** Removes Chinese sentences together with the CJK punctuation glued to them. */
+const CJK_SENTENCE = /[\u4e00-\u9fff][\u4e00-\u9fff\u3000-\u303f，。；：！？、（）\s]*/gu;
+const EDGE_PUNCTUATION = /^[\s,.;:!?，。；：！？、-]+|[\s,.;:!?，。；：！？、-]+$/g;
+
+/**
+ * Strips the Chinese half of the bilingual strings on the DeepSeek status page.
+ *
+ * The page reports two shapes and both must degrade to English-only:
+ *   1. `对话服务(Chat Service)` — a bracketed English translation;
+ *   2. `已定位原因，正在实施修复。The cause has been identified…` — no brackets,
+ *      just the Chinese sentence followed by its English translation. This one
+ *      used to reach the notification unchanged, so an English UI showed Chinese.
+ *
+ * A string that is Chinese-only is kept as-is; there is nothing to fall back to.
+ */
 function stripBilingual(text) {
   const trimmed = text.trim();
-  const match = trimmed.match(/^([\s\S]+?)\s*[（(]([\s\S]+)[）)]\s*$/);
-  if (!match) return trimmed;
-  const [, chinese, english] = match;
-  // Only drop the Chinese half when an English translation follows it.
-  return /[\u4e00-\u9fff]/.test(chinese) && !/[\u4e00-\u9fff]/.test(english) ? english.trim() : trimmed;
+  if (!CJK.test(trimmed)) return trimmed;
+
+  // 1. Bracketed translation: keep only the part inside the parenthesis.
+  const bracketed = trimmed.match(/^([\s\S]+?)\s*[（(]([\s\S]+)[）)]\s*$/);
+  if (bracketed) {
+    const [, chinese, english] = bracketed;
+    if (CJK.test(chinese) && !CJK.test(english)) return english.trim();
+  }
+
+  // 2. Run-together text: drop the Chinese runs and keep the English remainder.
+  const english = trimmed.replace(CJK_SENTENCE, ' ').replace(/\s+/g, ' ').replace(EDGE_PUNCTUATION, '').trim();
+  return english || trimmed;
 }
