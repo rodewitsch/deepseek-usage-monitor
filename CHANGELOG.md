@@ -3,6 +3,15 @@
 All notable changes to this project are documented here.
 Format based on [Keep a Changelog](https://keepachangelog.com/), versioned with [SemVer](https://semver.org/).
 
+### [1.5.2](https://github.com/rodewitsch/deepseek-usage-monitor/compare/v1.5.1...v1.5.2) (2026-12-02)
+
+
+### Fixed
+
+* **deps:** patch minimatch DoS via archiver 8 and readdir-glob override ([45b1182](https://github.com/rodewitsch/deepseek-usage-monitor/commit/45b11824aae0966566af451d163f243b108dd59d)), closes [#3](https://github.com/rodewitsch/deepseek-usage-monitor/issues/3)
+* **status:** strip unbracketed Chinese from incidents ([eebe01c](https://github.com/rodewitsch/deepseek-usage-monitor/commit/eebe01c56d26b38d3c5f80dcb61eeefbb45a8398))
+* use hostname checks instead of URL substring matching ([b0cf46a](https://github.com/rodewitsch/deepseek-usage-monitor/commit/b0cf46aeae915a6632d3a7a7b822fd3f6e735bba)), closes [#1](https://github.com/rodewitsch/deepseek-usage-monitor/issues/1) [#2](https://github.com/rodewitsch/deepseek-usage-monitor/issues/2)
+
 ## [1.5.1](https://github.com/rodewitsch/deepseek-usage-monitor/compare/v1.5.0...v1.5.1) (2026-11-11)
 
 ### Added
