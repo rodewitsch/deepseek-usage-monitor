@@ -1,7 +1,7 @@
 import { alertNoticeKey, detectSpikes, forecastBudgetBreach, trackKeys } from './lib/alerts.js';
 import { computeBadge } from './lib/badge.js';
 import { budgetNoticeKey, evaluateBudgets } from './lib/budget.js';
-import { STORAGE_KEYS, WAF_COOKIE_NAMES } from './lib/constants.js';
+import { STORAGE_KEYS, USAGE_PAGE_URL, WAF_COOKIE_NAMES } from './lib/constants.js';
 import { isHostOrSubdomain, localDayKey, normaliseNotificationText, urlPathname } from './lib/format.js';
 import { t } from './lib/i18n.js';
 import { ensureCatalog } from './lib/locales.js';
@@ -21,10 +21,18 @@ const ALARM_NAME = 'dsum-refresh';
 const STATUS_ALARM_NAME = 'dsum-status';
 /** The status page updates itself every ~60 s; 5 min is a good polling rate. */
 const STATUS_PERIOD_MINUTES = 5;
+/** How long a page gets to load the console and hand over its session token. */
+const SESSION_TAB_WAIT = 8000;
+/** At most one automatic console tab per hour — a stuck session cannot loop. */
+const SESSION_TAB_COOLDOWN_MS = 60 * 60 * 1000;
 /** How long a reloaded console page gets to renew the WAF token. */
 const WAF_RENEW_WAIT = 6000;
 let refreshing = null;
 let statusChecking = null;
+/** Epoch ms of the last automatic console tab (persisted in storage.local). */
+let lastSessionTabAt = 0;
+/** How the LAST refresh round ended, so the popup can explain a bare error. */
+let lastDiagnostic = null;
 
 chrome.runtime.onInstalled.addListener(async () => {
   // The ledger is read from the API now, so a stored history from ≤ 1.4.1 is
@@ -54,8 +62,11 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
 // not trigger three refresh rounds.
 let tabRefreshTimer = null;
 chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
-  // A tab opened by `ensureWafToken()` must never schedule a refresh: it would
-  // feed straight back into `refreshAndPaint()`, which may open another one.
+  // The WAF token is renewed by the platform page itself. When the browser stores
+  // a new one, the API becomes reachable again — so retry immediately instead of
+  // waiting for the next alarm. Debounced: the page often writes several cookies.
+  // `waitForPage()` has the same listener temporarily registered (a session tab
+  // leaving about:blank), so this is acknowledged with `consumedRenewTab()`.
   if (consumedRenewTab(tabId)) return;
   if (changeInfo.status !== 'complete') return;
   if (!isHostOrSubdomain(tab?.url, 'deepseek.com')) return;
@@ -119,8 +130,62 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       .catch((error) => sendResponse({ ok: false, error: error.message }));
     return true; // async response
   }
+  if (message?.type === 'dsum:open-session') {
+    openSessionTab({ userGesture: Boolean(message.userGesture) })
+      .then((opened) => sendResponse({ ok: true, opened }))
+      .catch(() => sendResponse({ ok: false, opened: false }));
+    return true; // async response
+  }
   return false;
 });
+
+/**
+ * Opens the console in a real tab so its WAF challenge and the page's own
+ * `localStorage` write give the extension back its session.
+ *
+ * This is the ONLY place a visible tab is created: it runs either because the
+ * user asked for it (the status line, a keyboard command — `userGesture`) or
+ * because the extension may no longer read a token any other way, since
+ * `chrome.cookies` holds at most ~1 month of data and `aws-waf-token` lives
+ * barely a week. `wafTabRenew` / a background tab cannot fix a MISSING token.
+ */
+async function openSessionTab({ userGesture = false } = {}) {
+  try {
+    const tabs = await chrome.tabs.query({ url: 'https://platform.deepseek.com/*' });
+    const existing = tabs.find((entry) => urlPathname(entry.url)?.startsWith('/usage')) || tabs[0];
+    if (existing?.id) {
+      await chrome.tabs.update(existing.id, { active: true }).catch(() => {});
+      return true;
+    }
+    const created = await chrome.tabs.create({ url: USAGE_PAGE_URL, active: userGesture });
+    return Boolean(created?.id);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Gives a freshly opened (or reloaded) console tab time to load before its
+ * token is read again. Resolves `true` when a `complete` load was seen.
+ */
+function waitForPage(tabId, timeoutMs) {
+  return new Promise((resolve) => {
+    let settled = false;
+    let timer = null;
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      chrome.tabs.onUpdated.removeListener(onUpdated);
+      resolve(value);
+    };
+    const onUpdated = (updatedId, info) => {
+      if (updatedId === tabId && info?.status === 'complete') finish(true);
+    };
+    chrome.tabs.onUpdated.addListener(onUpdated);
+    timer = setTimeout(() => finish(false), timeoutMs);
+  });
+}
 
 async function refreshAndPaint({ forceToken = false } = {}) {
   if (refreshing) return refreshing;
@@ -132,27 +197,76 @@ async function refreshAndPaint({ forceToken = false } = {}) {
     void checkStatus();
 
     // 1. An open console tab is the cheapest source: its page has already
-    //    passed the WAF challenge, so its DOM needs no API call at all.
-    const scraped = await refreshFromPage();
+    //    passed the WAF challenge. It is only PAINTED here — storing it before
+    //    the API round used to leave its numbers in storage (a scrape is read
+    //    from a page that may sit on "Time: Today", which carries no window
+    //    total). It is written in step 5, when the API could not answer.
+    const scraped = await refreshFromPage({ store: false });
     if (scraped.snapshot) {
       await paintBadge(computeBadge(withErrorKind(scraped.snapshot, null), settings));
-      // Per-day and per-key figures exist only in the API — keep trying for
-      // them in the background when the scrape looked complete. The alerts
-      // still run: they are de-duplicated per day, so the API refresh below
-      // does not announce the same thing twice.
-      await afterSuccessfulRefresh(scraped.snapshot, settings);
     }
 
     // 2. Ask the console API. The WAF token comes from the browser's cookies
     //    and renews on normal visits; no tab is ever opened here.
-    const result = await refreshUsage({ forceToken });
+    const diagnostic = { reason: null, openedTab: false, at: Date.now() };
+    lastDiagnostic = diagnostic;
+    let result = await refreshUsage({ forceToken });
 
-    if (!result.lastError) {
-      await afterSuccessfulRefresh(result.snapshot, settings);
-      return result;
+    // 2b. The page scrape is NOT authoritative for the headline numbers: while
+    //     the console sits on "Time: Today" the DOM carries today's figures but
+    //     no window total, and the parse can differ from round to round. Only
+    //     the API/ledger pair is self-consistent (same currency, same day), so
+    //     its "today" always replaces the scraped one. The scrape stays as the
+    //     fallback for the rounds where the API is blocked.
+    if (!result.lastError && result.snapshot?.usage) {
+      const apiToday = todayFromLedger(result.snapshot.ledger, result.snapshot.todayKey || localDayKey());
+      if (apiToday !== null) {
+        result.snapshot.usage = {
+          ...result.snapshot.usage,
+          todayCost: apiToday.cost,
+          todayTokens: apiToday.tokens,
+          todayUnknown: false,
+          todaySource: 'ledger',
+        };
+      }
     }
 
-    // 3. WAF block → renew the token. With `wafTabRenew` enabled a short-lived
+    const current = result.snapshot;
+    if (scraped.snapshot && current) {
+      await paintBadge(computeBadge(withErrorKind(current, null), settings));
+      await afterSuccessfulRefresh(current, settings);
+    }
+
+    // 3. No session at all → nothing that is read locally can help, and the
+    //    pages this extension already has open may not even be signed in. The
+    //    console is opened ONCE and read again: a valid session writes the
+    //    token back into localStorage/cookies, which IS the repair.
+    const earlierSessionTab = result.lastError?.reason === 'session-tab';
+    if (result.lastError?.kind === 'auth' && !earlierSessionTab && settings.autoOpenSession) {
+      diagnostic.reason = result.lastError.reason || 'no-token';
+      if (await claimSessionTab()) {
+        diagnostic.openedTab = true;
+        const tabId = await openingSessionTab();
+        if (tabId) {
+          await waitForPage(tabId, SESSION_TAB_WAIT);
+          await delay(1500);
+          // Tagged, so the failure below does not wait a whole hour for another
+          // attempt: only a sign-in (or a new login) can change the outcome.
+          result = await refreshUsage({ forceToken: true, reason: 'session-tab' });
+        }
+      }
+    }
+
+    if (!result.lastError) {
+      // One write per round, API numbers over the scrape (if any) — the scrape
+      // alone was never stored, so the next round cannot inherit its gaps.
+      const merged = scraped.snapshot ? applyApiNumbers(scraped.snapshot, result.snapshot) : null;
+      if (merged) await saveSnapshot(merged, null);
+      await afterSuccessfulRefresh(merged || result.snapshot, settings);
+      return merged ? { ...result, snapshot: merged } : result;
+    }
+
+    // 4. WAF block → renew the token. With `wafTabRenew` enabled a short-lived
     //    background tab is used (the challenge only runs in a real document);
     //    otherwise an already-open console tab is reloaded, as before.
     if (result.lastError.kind === 'waf') {
@@ -163,21 +277,30 @@ async function refreshAndPaint({ forceToken = false } = {}) {
         await delay(WAF_RENEW_WAIT);
         const retried = await refreshUsage({ forceToken: true });
         if (!retried.lastError) {
-          await afterSuccessfulRefresh(retried.snapshot, settings);
-          return retried;
+          const merged = scraped.snapshot ? applyApiNumbers(scraped.snapshot, retried.snapshot) : null;
+          if (merged) await saveSnapshot(merged, null);
+          await afterSuccessfulRefresh(merged || retried.snapshot, settings);
+          return merged ? { ...retried, snapshot: merged } : retried;
         }
       }
     }
 
-    // 4. API still unavailable → keep whatever the page gave us and report a
+    // 5. API still unavailable → keep whatever the page gave us and report a
     //    WAF block as "cached", not as an error the user has to fix. The
     //    resolved state is WRITTEN, not just painted: a stale `kind:'waf'` in
     //    storage used to keep the popup saying "cached data" for hours.
+    diagnostic.reason = result.lastError.reason || diagnostic.reason || 'refresh-failed';
     const effective = result.lastError.kind === 'waf' ? null : result.lastError;
     const snapshot = scraped.snapshot || result.snapshot;
     if (snapshot) await saveSnapshot(snapshot, effective);
     await paintBadge(computeBadge(withErrorKind(snapshot, effective), settings));
-    return { snapshot, lastError: effective, cached: Boolean(scraped.snapshot) };
+    return {
+      snapshot,
+      lastError: effective,
+      cached: Boolean(scraped.snapshot),
+      reason: diagnostic.reason,
+      openedTab: diagnostic.openedTab,
+    };
   })();
   try {
     return await refreshing;
@@ -190,6 +313,93 @@ async function refreshAndPaint({ forceToken = false } = {}) {
 }
 
 /**
+ * Opens (or reuses) a console tab for the token repair above and mimics a user
+ * visit, so `tabs.onUpdated` neither schedules a second round nor ignores the
+ * tab this time. Rate-limited: returns `false` when a tab was already opened
+ * within {@link SESSION_TAB_COOLDOWN_MS}.
+ */
+async function claimSessionTab() {
+  if (!lastSessionTabAt) {
+    const stored = await chrome.storage.local.get('lastSessionTabAt');
+    lastSessionTabAt = Number(stored.lastSessionTabAt) || 0;
+  }
+  const now = Date.now();
+  if (now - lastSessionTabAt < SESSION_TAB_COOLDOWN_MS) return false;
+  lastSessionTabAt = now;
+  await chrome.storage.local.set({ lastSessionTabAt: now }).catch(() => {});
+  return true;
+}
+
+async function openingSessionTab() {
+  try {
+    const tabs = await chrome.tabs.query({ url: 'https://platform.deepseek.com/*' });
+    const existing = tabs.find((entry) => urlPathname(entry.url)?.startsWith('/usage')) || tabs[0];
+    if (existing?.id) {
+      consumedRenewTab(existing.id);
+      await chrome.tabs.reload(existing.id, { bypassCache: false });
+      return existing.id;
+    }
+    const created = await chrome.tabs.create({ url: USAGE_PAGE_URL, active: false });
+    return created?.id || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Today's total straight from the API ledger (`ledger.js`). Returns `null` when
+ * the ledger has no bar for the day, so the caller can leave the value unknown
+ * instead of inventing a zero.
+ */
+function todayFromLedger(ledger, todayKey) {
+  const day = ledger?.days?.[todayKey];
+  if (!day) return null;
+  return { cost: Number(day.cost) || 0, tokens: Number(day.tokens) || 0 };
+}
+
+/**
+ * Decides today's token count when neither the hourly payload nor the ledger
+ * has it. `today/amount` is a better source than the window, but if it is empty
+ * while the window has a row for the same day, the day's share is taken on
+ * purpose: showing a figure for a day the API demonstrably has beats a dash.
+ */
+function todayTokensFrom(payload, todayKey) {
+  const amount = payload?.usage;
+  if (!amount) return 0;
+  if (amount.todayTokens) return amount.todayTokens;
+  const bar = (amount.daily || []).find((day) => day.date === todayKey);
+  return bar ? Number(bar.tokens) || 0 : 0;
+}
+
+/**
+ * Layers the API round's self-consistent figures over a stored page scrape.
+ * `today`/`windowCost`/`tokens` must belong to the same currency and the same
+ * day; a page read while the console sits on "Time: Today" cannot promise that.
+ */
+function applyApiNumbers(snapshot, apiSnapshot) {
+  if (!snapshot?.usage || !apiSnapshot?.usage) return snapshot;
+  const api = apiSnapshot.usage;
+  const todayKey = apiSnapshot.todayKey || snapshot.todayKey || localDayKey();
+  const ledgerToday = todayFromLedger(apiSnapshot.ledger, todayKey);
+  const apiToday = ledgerToday || (api.todayUnknown ? null : { cost: api.todayCost, tokens: api.todayTokens });
+  return {
+    ...snapshot,
+    balance: apiSnapshot.balance || snapshot.balance,
+    ledger: apiSnapshot.ledger || snapshot.ledger,
+    usage: {
+      ...snapshot.usage,
+      currency: api.currency || snapshot.usage.currency,
+      windowCost: api.windowCost,
+      windowTokens: api.windowTokens,
+      todayCost: apiToday ? apiToday.cost : (api.todayUnknown ? null : api.todayCost),
+      todayTokens: apiToday ? apiToday.tokens : todayTokensFrom(api, todayKey),
+      todayUnknown: !apiToday && Boolean(api.todayUnknown),
+      todaySource: 'api',
+    },
+  };
+}
+
+/**
  * Reloads an already-open console tab so its JavaScript challenge renews the
  * WAF token. Returns `false` when no console tab exists — the extension never
  * creates one here (that is `ensureWafToken()`, opt-in via `wafTabRenew`).
@@ -199,6 +409,8 @@ async function reloadConsoleTab() {
     const tabs = await chrome.tabs.query({ url: 'https://platform.deepseek.com/*' });
     const tab = tabs.find((entry) => urlPathname(entry.url)?.startsWith('/usage')) || tabs[0];
     if (!tab?.id) return false;
+    // Its own `complete` event must not queue another refresh round.
+    consumedRenewTab(tab.id);
     await chrome.tabs.reload(tab.id, { bypassCache: false });
     return true;
   } catch {

@@ -102,6 +102,13 @@ export const DEFAULT_SETTINGS = {
   showDepletion: true,
   /** Days of the ledger used for the depletion estimate (0 = whole ledger). */
   depletionWindowDays: 30,
+  /** Opt-in: briefly open a background tab to refresh the console session. */
+  wafTabRenew: false,
+  /**
+   * Open the console (once, in the background) when no session token can be
+   * found — the only way the extension can restore it alone. Rate-limited.
+   */
+  autoOpenSession: true,
   /** Popup sections in display order. */
   popupSections: POPUP_SECTION_IDS,
   /** Popup sections the user has hidden. */

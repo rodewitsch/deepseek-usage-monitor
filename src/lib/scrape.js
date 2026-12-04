@@ -56,8 +56,13 @@ async function readTab(tabId) {
 /**
  * Scrapes the page and stores a snapshot in the same shape the API path uses,
  * so the popup/badge code does not care where the numbers came from.
+ *
+ * `store:false` returns the snapshot without writing it: the service worker
+ * uses it to paint the badge, but lets the API round be the one that persists —
+ * a page sitting on "Time: Today" has no window total, and storing it made the
+ * figures flip between rounds depending on which source finished last.
  */
-export async function refreshFromPage() {
+export async function refreshFromPage({ store = true } = {}) {
   const [result, tokenInfo, previous] = await Promise.all([
     scrapeFromPage(),
     getTokenInfo(),
@@ -71,6 +76,8 @@ export async function refreshFromPage() {
   const snapshot = mergeScrapedSnapshot(result.data, previous.snapshot, {
     tokenSource: tokenInfo.source || 'page-scrape',
   });
+
+  if (!store) return { snapshot, lastError: previous.lastError, tabId: result.tabId };
 
   // Keep any existing error visible: a partial scrape must not hide the fact
   // that the per-key figures could not be fetched. Only the API path decides
@@ -89,11 +96,25 @@ export async function refreshFromPage() {
  * `todayCost` is only present when the console renders a "today" row, so when
  * it is missing the previous value is kept but flagged `todayUnknown`: the UI
  * shows "—" instead of a number that may belong to another day.
+ *
+ * CURRENCY: the console swaps the window's "Cost (Last 30 days)" for a plain
+ * "Cost" plus `Cost(USD)` when the period is "Today", and the API's `today/cost`
+ * series may still be denominated in CNY. Writing the scraped number over an
+ * API value in a different currency mixes currencies inside one card. The
+ * scrape outranks the API (it is what the user sees on the platform), so the
+ * whole usage block — including the window total the chart draws —
+ * moves to the scraped currency: amounts are never shown as if they were another
+ * currency's.
  */
 export function mergeScrapedSnapshot(page, previousSnapshot, { tokenSource = 'page-scrape' } = {}) {
   const previousUsage = previousSnapshot?.usage || {};
   const hasToday = Number.isFinite(Number(page.todayCost));
   const hasTodayTokens = Number.isFinite(Number(page.todayTokens));
+  // "Cost(USD)" only applies to the Today period; the window total keeps its
+  // own currency, which the balance row carries.
+  const nextCurrency = String(page.todayCurrency || page.windowCurrency || page.currency || previousUsage.currency || '')
+    .toUpperCase();
+  const currencyChanged = Boolean(nextCurrency) && nextCurrency !== String(previousUsage.currency || '').toUpperCase();
 
   return {
     ...(previousSnapshot || {}),
@@ -111,10 +132,12 @@ export function mergeScrapedSnapshot(page, previousSnapshot, { tokenSource = 'pa
     },
     usage: {
       ...previousUsage,
-      currency: page.windowCurrency || page.currency,
-      windowCost: page.windowCost ?? previousUsage.windowCost ?? 0,
+      currency: nextCurrency || previousUsage.currency,
+      // A total in CNY cannot be kept under a USD label (and vice versa): the
+      // old number is dropped rather than silently reinterpreted.
+      windowCost: page.windowCost ?? (currencyChanged ? null : (previousUsage.windowCost ?? 0)),
       windowTokens: page.tokens ?? previousUsage.windowTokens ?? 0,
-      todayCost: hasToday ? Number(page.todayCost) : (previousUsage.todayCost ?? null),
+      todayCost: hasToday ? Number(page.todayCost) : (currencyChanged ? null : (previousUsage.todayCost ?? null)),
       todayTokens: hasTodayTokens ? Number(page.todayTokens) : (previousUsage.todayTokens ?? null),
       todayUnknown: !hasToday,
       requests: page.requests ?? null,

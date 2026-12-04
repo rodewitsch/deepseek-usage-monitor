@@ -886,11 +886,23 @@
   "wafTabRenew": {
     "message": "コンソールのセッションを自動で更新する"
   },
+  "autoOpenSession": {
+    "message": "セッションが失われたらコンソールを自動で開く"
+  },
+  "autoOpenSessionHint": {
+    "message": "platform.deepseek.com を 1 回だけ（1 時間に最大 1 回）開き、ブラウザーにセッションを保存し直させます。これがないと拡張機能は自力で復旧できません。サインアウトしている場合は一度サインインしてください。オフにすると、代わりにポップアップにボタンが表示されます。"
+  },
   "wafTabRenewHint": {
     "message": "セッショントークンが切れると platform.deepseek.com を数秒間バックグラウンドタブで開いてから閉じます。オフの場合、数字はご自身でコンソールを開いた後でしか更新されません。"
   },
   "renewSession": {
     "message": "セッションを更新"
+  },
+  "openConsole": {
+    "message": "コンソールを開く"
+  },
+  "openConsoleAgain": {
+    "message": "コンソールをもう一度開く"
   },
   "budgetUnknown": {
     "message": "本日の支出は不明 · 予算 $budget$",

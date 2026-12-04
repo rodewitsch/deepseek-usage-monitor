@@ -3,7 +3,28 @@
 All notable changes to this project are documented here.
 Format based on [Keep a Changelog](https://keepachangelog.com/), versioned with [SemVer](https://semver.org/).
 
-### [1.5.2](https://github.com/rodewitsch/deepseek-usage-monitor/compare/v1.5.1...v1.5.2) (2026-12-02)
+### [1.5.3](https://github.com/rodewitsch/deepseek-usage-monitor/compare/v1.5.2...v1.5.3) (2026-12-04)
+
+### Fixed
+
+* **usage:** today's spend was double-counted — the daily usage rollup now
+  contains today as well, and the hourly "today" payload was added on top of it.
+* **usage:** the "Time: Today" layout of the console is parsed correctly
+  (`Cost`/`Cost(USD)` is today, `Tokens` is today, `API requests` is read).
+* **usage:** the figures no longer flip between rounds. A page scrape used to be
+  stored before the API round and could leave a window total from another round
+  (and a CNY "today" under a USD label); it is now only painted, and one
+  snapshot per round — the API/ledger numbers — is written.
+* **popup:** a stale "No DeepSeek session found" banner no longer flashes while
+  the popup's own refresh is running.
+
+### Added
+
+* **session:** when no session token can be found, the console is opened once so
+  the browser can store it again (at most once per hour, switchable in Settings).
+  The status line also offers an **Open console** button.
+
+## [1.5.2](https://github.com/rodewitsch/deepseek-usage-monitor/compare/v1.5.1...v1.5.2) (2026-12-02)
 
 
 ### Fixed

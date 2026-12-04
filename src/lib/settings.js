@@ -36,6 +36,9 @@ export function normaliseSettings(raw) {
   // Opt-in: opening a background tab is visible behaviour, so it must be
   // something the user chose (see `ensureWafToken()` in waf.js).
   settings.wafTabRenew = settings.wafTabRenew === true;
+  // On by default: without it a lapsed session can never be restored by the
+  // extension itself. `background.js` still limits it to one tab per hour.
+  settings.autoOpenSession = settings.autoOpenSession !== false;
   settings.badgeApiKeys = normaliseKeyList(settings.badgeApiKeys);
   settings.selectedApiKeys = normaliseKeyList(settings.selectedApiKeys);
   settings.keyBudgets = normaliseKeyBudgets(settings.keyBudgets);

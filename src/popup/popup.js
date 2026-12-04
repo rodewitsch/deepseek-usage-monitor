@@ -73,6 +73,8 @@ let history = null;
 let keyRegistry = null;
 /** Response of the last `dsum:refresh` round (null before the first one). */
 let lastRefresh = null;
+/** True while the popup's own refresh is in flight (the worker can take seconds). */
+let refreshingNow = false;
 
 init();
 
@@ -88,11 +90,13 @@ async function init() {
   ui.refresh.addEventListener('click', () => refresh(true));
   ui.openOptions.addEventListener('click', () => chrome.runtime.openOptionsPage());
   ui.errorFix.addEventListener('click', () => chrome.runtime.openOptionsPage());
-  // The WAF token can only be renewed by a real page load on the origin, and
-  // only the user can decide to do that. `cookies.onChanged` in the service
-  // worker picks the new token up on its own, so no polling is needed here.
+  // A real page load on the origin is the only thing that (re)mints the WAF
+  // token or writes `localStorage.userToken` back. The click IS the user
+  // gesture, so the console tab opens in the foreground (the worker owns the
+  // actual `tabs.create`); after that the refresh runs again on its own.
   ui.renewSession.addEventListener('click', async () => {
-    await chrome.tabs.create({ url: USAGE_PAGE_URL, active: true }).catch(() => {});
+    await chrome.runtime.sendMessage({ type: 'dsum:open-session', userGesture: true }).catch(() => {});
+    refresh(true);
   });
   ui.exportCsv.addEventListener('click', () => exportHistory('csv'));
   ui.exportJson.addEventListener('click', () => exportHistory('json'));
@@ -132,7 +136,7 @@ async function init() {
   // WAF block keeps `updatedAt` moving through page scrapes), so the interval
   // here is short enough that opening the popup always means a lookup.
   const isStale = !snapshot?.updatedAt || Date.now() - snapshot.updatedAt > 60 * 1000;
-  if (isStale) refresh(false);
+  if (isStale) await refresh(false);
   else ui.refresh.classList.remove('is-busy');
 }
 
@@ -146,6 +150,9 @@ async function toggleKey(id) {
 
 async function refresh(interactive) {
   ui.refresh.classList.add('is-busy');
+  refreshingNow = true;
+  const current = await getSnapshot();
+  renderStatus(current.snapshot, current.lastError);
   try {
     // 1. Fast path — if a console page happens to be open, read balance and
     //    period totals from its DOM. This never opens a tab.
@@ -162,6 +169,7 @@ async function refresh(interactive) {
   } catch {
     // Service worker may be asleep — it wakes up for the message anyway.
   } finally {
+    refreshingNow = false;
     ui.refresh.classList.remove('is-busy');
     await render();
   }
@@ -484,20 +492,49 @@ function selectedKeys(usage, currentSettings) {
 }
 
 function renderStatus(snapshot, lastError) {
+  // A refresh round can take seconds (the ledger walks a year of history), and
+  // the previous round's error is still in storage meanwhile. Painting it made
+  // the popup flash "No DeepSeek session found" on open even though the worker
+  // was already repairing it.
+  if (refreshingNow) {
+    ui.error.hidden = true;
+    ui.renewSession.hidden = true;
+    ui.updated.textContent = t('popupLoading');
+    return;
+  }
+
   // A WAF block is not something the user must fix: cached numbers stay on
   // screen and the status line says when they will refresh. Auth problems and
   // real failures still show the banner.
   const isWaf = lastError?.kind === 'waf';
+  const isAuth = lastError?.kind === 'auth';
+  const closed = lastError?.reason === 'session-tab';
+  // The banner stays ONE short line. When the console was opened and still had
+  // no session, `errorNoSession` ("open the console and sign in") is the only
+  // thing left to do, so the button offers it and the paragraph is unchanged.
   if (lastError?.message && !isWaf) {
     ui.error.hidden = false;
     ui.errorText.textContent = lastError.message;
     ui.errorFix.hidden = lastError.kind !== 'auth';
+    // "No session" is only half the story: the worker may not have looked yet
+    // or could not look at all, so the button says what will happen.
+    if (isAuth) {
+      ui.renewSession.textContent = closed ? t('openConsoleAgain') : t('openConsole');
+      ui.renewSession.dataset.fix = 'auto';
+      ui.renewSession.hidden = false;
+    } else {
+      ui.renewSession.hidden = true;
+    }
   } else {
     ui.error.hidden = true;
   }
 
   if (!snapshot?.updatedAt) {
-    ui.renewSession.hidden = !isWaf;
+    ui.renewSession.hidden = !isWaf && !isAuth;
+    if (isWaf) {
+      ui.renewSession.textContent = t('renewSession');
+      delete ui.renewSession.dataset.fix;
+    }
     ui.updated.textContent = isWaf ? t('badgeNoData') : t('statusNoData');
     return;
   }
@@ -507,7 +544,11 @@ function renderStatus(snapshot, lastError) {
   // `cached` is the resolved form of the same situation (a page scrape filled
   // in the numbers while the API stayed blocked).
   const needsRenewal = isWaf || Boolean(lastRefresh?.cached);
-  ui.renewSession.hidden = !needsRenewal;
+  if (needsRenewal) {
+    ui.renewSession.textContent = t('renewSession');
+    delete ui.renewSession.dataset.fix;
+  }
+  ui.renewSession.hidden = !needsRenewal && !isAuth;
   if (isWaf) {
     ui.updated.textContent = t('statusStale', [ago]);
     return;

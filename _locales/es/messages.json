@@ -886,11 +886,23 @@
   "wafTabRenew": {
     "message": "Renovar la sesión de la consola automáticamente"
   },
+  "autoOpenSession": {
+    "message": "Abrir la consola automáticamente si falta la sesión"
+  },
+  "autoOpenSessionHint": {
+    "message": "Abre platform.deepseek.com una vez (como máximo una vez por hora) para que el navegador guarde la sesión de nuevo: es la única forma en que la extensión puede recuperarla por sí sola. Si has cerrado sesión allí, inicia sesión una vez. Si lo desactivas, la ventana emergente ofrecerá un botón."
+  },
   "wafTabRenewHint": {
     "message": "Abre platform.deepseek.com en una pestaña de fondo durante unos segundos cuando el token de sesión caduca y la cierra. Sin esto, las cifras solo se actualizan tras tu propia visita a la consola."
   },
   "renewSession": {
     "message": "Renovar sesión"
+  },
+  "openConsole": {
+    "message": "Abrir consola"
+  },
+  "openConsoleAgain": {
+    "message": "Abrir la consola de nuevo"
   },
   "budgetUnknown": {
     "message": "gasto de hoy desconocido · presupuesto $budget$",

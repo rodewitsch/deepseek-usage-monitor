@@ -886,11 +886,23 @@
   "wafTabRenew": {
     "message": "Perbarui sesi konsol secara otomatis"
   },
+  "autoOpenSession": {
+    "message": "Buka konsol otomatis bila sesi hilang"
+  },
+  "autoOpenSessionHint": {
+    "message": "Membuka platform.deepseek.com sekali (paling banyak sekali per jam) agar browser menyimpan sesinya lagi — tanpa ini ekstensi tidak bisa memulihkannya sendiri. Jika Anda sudah keluar di sana, masuk sekali. Jika dimatikan, popup akan menawarkan tombol sebagai gantinya."
+  },
   "wafTabRenewHint": {
     "message": "Membuka platform.deepseek.com di tab latar belakang selama beberapa detik saat token sesi kedaluwarsa, lalu menutupnya. Tanpa ini, angka hanya diperbarui setelah Anda sendiri membuka konsol."
   },
   "renewSession": {
     "message": "Perbarui sesi"
+  },
+  "openConsole": {
+    "message": "Buka konsol"
+  },
+  "openConsoleAgain": {
+    "message": "Buka konsol lagi"
   },
   "budgetUnknown": {
     "message": "pengeluaran hari ini tidak diketahui · anggaran $budget$",

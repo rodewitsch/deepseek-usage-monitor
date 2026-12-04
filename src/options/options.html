@@ -96,14 +96,6 @@
             <input id="show-depletion" type="checkbox" />
             <span data-i18n="showDepletion">Show the “balance runs out on…” estimate in the popup</span>
           </label>
-          <label class="field field--checkbox">
-            <input id="waf-tab-renew" type="checkbox" />
-            <span data-i18n="wafTabRenew">Renew the console session automatically</span>
-          </label>
-          <p class="field__hint group__hint" data-i18n="wafTabRenewHint">
-            Opens platform.deepseek.com in a background tab for a few seconds when the session token
-            expires, then closes it.
-          </p>
         </div>
       </section>
 
@@ -170,6 +162,25 @@
         <div class="actions">
           <button id="re-detect" class="button" data-i18n="reDetect">Re-detect session</button>
           <button id="open-platform" class="button" data-i18n="openPlatform">Open platform.deepseek.com</button>
+        </div>
+        <div class="group group--first">
+          <label class="field field--checkbox">
+            <input id="auto-open-session" type="checkbox" />
+            <span data-i18n="autoOpenSession">Open the console automatically when the session is missing</span>
+          </label>
+          <p class="field__hint group__hint" data-i18n="autoOpenSessionHint">
+            Opens platform.deepseek.com once (at most once per hour) so the browser stores the session
+            again — this is the only way the extension can get it back on its own. If you are signed out
+            there, sign in once. Turn it off to have the popup offer a button instead.
+          </p>
+          <label class="field field--checkbox">
+            <input id="waf-tab-renew" type="checkbox" />
+            <span data-i18n="wafTabRenew">Renew the console session automatically</span>
+          </label>
+          <p class="field__hint group__hint" data-i18n="wafTabRenewHint">
+            Opens platform.deepseek.com in a background tab for a few seconds when the session token
+            expires, then closes it.
+          </p>
         </div>
       </section>
 

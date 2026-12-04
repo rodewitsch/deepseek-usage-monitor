@@ -34,6 +34,7 @@ const fields = {
   showMonthComparison: { input: el('show-month-comparison'), setting: 'showMonthComparison' },
   showDepletion: { input: el('show-depletion'), setting: 'showDepletion' },
   wafTabRenew: { input: el('waf-tab-renew'), setting: 'wafTabRenew' },
+  autoOpenSession: { input: el('auto-open-session'), setting: 'autoOpenSession' },
 };
 
 const preview = el('badge-preview');
@@ -185,6 +186,7 @@ function applySettings(settings) {
   fields.showMonthComparison.input.checked = settings.showMonthComparison;
   fields.showDepletion.input.checked = settings.showDepletion;
   fields.wafTabRenew.input.checked = settings.wafTabRenew;
+  fields.autoOpenSession.input.checked = settings.autoOpenSession !== false;
   applyMetricVisibility(settings);
 }
 

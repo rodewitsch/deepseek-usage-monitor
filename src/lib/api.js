@@ -83,9 +83,15 @@ export async function fetchUsageByKey(token, { windowDays = 30, now = new Date()
 
   const qs = ({ start, end, tz }) => new URLSearchParams({ start: String(start), end: String(end), tz: String(tz) });
 
-  const [amountPayload, costPayload, todayAmountPayload, todayCostPayload] = await Promise.all([
+  // The WAF token is valid for minutes, so the "today" requests are sent right
+  // after the window ones instead of alongside them: four parallel requests
+  // regularly had the later two rejected by the challenge, and a failed
+  // today/amount used to silently turn today's token count into 0.
+  const [amountPayload, costPayload] = await Promise.all([
     requestPlatformJson(`${ENDPOINTS.usageAmountByKey}?${qs(window)}`, token),
     requestPlatformJson(`${ENDPOINTS.usageCostByKey}?${qs(window)}`, token),
+  ]);
+  const [todayAmountPayload, todayCostPayload] = await Promise.all([
     requestPlatformJson(`${ENDPOINTS.usageAmountByKey}?${qs(todayRange)}`, token),
     requestPlatformJson(`${ENDPOINTS.usageCostByKey}?${qs(todayRange)}`, token),
   ]);
@@ -117,6 +123,13 @@ export async function fetchUsageByKey(token, { windowDays = 30, now = new Date()
   };
 
   const todayKey = localDayKey(now);
+  /**
+   * Days already accounted for by the hourly "today" payloads. The daily
+   * rollup and the hourly series can BOTH contain today (the rollup only
+   * stopped late in the day), and adding the two together double-counted
+   * today's spend — the exact figure the popup headline and the badge show.
+   */
+  const hourlyDays = new Set([todayKey]);
 
   for (const series of Array.isArray(amountData?.series) ? amountData.series : []) {
     const identity = normaliseApiKeyIdentity(series.api_key);
@@ -124,6 +137,7 @@ export async function fetchUsageByKey(token, { windowDays = 30, now = new Date()
 
     for (const bucket of Array.isArray(series.buckets) ? series.buckets : []) {
       const day = dayKeyFromUnix(bucket.time, window.tz);
+      if (hourlyDays.has(day)) continue;
       let tokens = 0;
       for (const [type, value] of Object.entries(bucket.usage || {})) {
         if (String(type).toUpperCase() === 'REQUEST') continue;
@@ -150,6 +164,7 @@ export async function fetchUsageByKey(token, { windowDays = 30, now = new Date()
       // must all be summed — do NOT dedupe by timestamp.
       for (const bucket of Array.isArray(series.buckets) ? series.buckets : []) {
         const day = dayKeyFromUnix(bucket.time, window.tz);
+        if (hourlyDays.has(day)) continue;
         const amount = toNumber(bucket.cost);
         if (!amount) continue;
 
@@ -168,6 +183,8 @@ export async function fetchUsageByKey(token, { windowDays = 30, now = new Date()
   );
 
   // Hourly "today" series → per-key and total figures for the current day.
+  // The day of every bucket is recorded, so both are rolled back out of the
+  // window total below instead of only assuming they mean today.
   let todayCost = 0;
   let todayTokens = 0;
 
@@ -179,6 +196,8 @@ export async function fetchUsageByKey(token, { windowDays = 30, now = new Date()
         if (String(type).toUpperCase() === 'REQUEST') continue;
         tokens += toNumber(value);
       }
+      const day = dayKeyFromUnix(bucket.time, window.tz);
+      hourlyDays.add(day);
       key.todayTokens += tokens;
       todayTokens += tokens;
     }
@@ -195,8 +214,11 @@ export async function fetchUsageByKey(token, { windowDays = 30, now = new Date()
       const key = ensureKey(normaliseApiKeyIdentity(series.api_key));
       for (const bucket of Array.isArray(series.buckets) ? series.buckets : []) {
         const amount = toNumber(bucket.cost);
+        if (!amount) continue;
+        const day = dayKeyFromUnix(bucket.time, window.tz);
+        hourlyDays.add(day);
         key.todayCost += amount;
-        key.dailyCost[todayKey] = amount;
+        key.dailyCost[day] = (key.dailyCost[day] || 0) + amount;
         todayCost += amount;
       }
     }
@@ -225,6 +247,8 @@ export async function fetchUsageByKey(token, { windowDays = 30, now = new Date()
 
   // Today comes from the fresher hourly series; prefer it over the daily rollup.
   const todayBar = dailyList.find((bar) => bar.date === todayKey);
+  const rollupTodayCost = todayBar ? todayBar.cost : 0;
+  const rollupTodayTokens = todayBar ? todayBar.tokens : 0;
   if (todayBar) {
     diffOut(todayBar);
     todayBar.cost = todayCost;
@@ -238,12 +262,16 @@ export async function fetchUsageByKey(token, { windowDays = 30, now = new Date()
     windowTokens -= bar.tokens;
   }
 
-  windowCost += todayCost;
-  windowTokens += todayTokens;
+  // The hourly payloads count every hour of today, while the daily rollup at
+  // best carries the part of today it had already processed. Adding the two
+  // together made today's total exceed the real spend. Take the larger of the
+  // two per figure — the same rule the hour buckets themselves follow.
+  windowCost += Math.max(rollupTodayCost, todayCost);
+  windowTokens += Math.max(rollupTodayTokens, todayTokens);
 
   // Spend attributed to complete days only: the "today" hourly series above is
   // fresh, but the daily rollup may still miss it. Used for the pacing baseline.
-  const priorDaysCost = windowCost - todayCost;
+  const priorDaysCost = Math.max(0, windowCost - todayCost);
 
   const models = buildModelStats({
     amounts: Array.isArray(amountData?.series) ? amountData.series : [],

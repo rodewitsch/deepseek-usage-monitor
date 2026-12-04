@@ -14,7 +14,7 @@ export const LEDGER_DAYS = 365;
  * Fetches balance + usage and persists one snapshot object.
  * Returns `{ snapshot, lastError }`.
  */
-export async function refreshUsage({ forceToken = false } = {}) {
+export async function refreshUsage({ forceToken = false, reason = null } = {}) {
   const settings = await getSettings();
   const found = await discoverPlatformToken({ force: forceToken });
   let token = found.token;
@@ -22,6 +22,12 @@ export async function refreshUsage({ forceToken = false } = {}) {
 
   if (!token) {
     const error = new ApiError(t('errorNoSession'), 'auth');
+    // Which lookup failed decides whether `errorNoSession` is even accurate:
+    // an already-open page WITHOUT a token means the user has to sign in,
+    // while a missing/locked-down page just means the extension could not look.
+    // `reason` (set by the caller) wins, e.g. "session-tab" after the console
+    // tab was opened and still had no token.
+    error.reason = reason || (found.sawPlatformPage ? 'signed-out' : 'no-token');
     const previous = await getSnapshot();
     await saveSnapshot(
       {
@@ -29,9 +35,12 @@ export async function refreshUsage({ forceToken = false } = {}) {
         updatedAt: previous.snapshot?.updatedAt || null,
         todayKey: localDayKey(),
       },
-      { message: error.message, kind: error.kind, at: Date.now() },
+      { message: error.message, kind: error.kind, reason: error.reason, at: Date.now() },
     );
-    return { snapshot: (await getSnapshot()).snapshot, lastError: { message: error.message, kind: 'auth', at: Date.now() } };
+    return {
+      snapshot: (await getSnapshot()).snapshot,
+      lastError: { message: error.message, kind: 'auth', reason: error.reason, at: Date.now() },
+    };
   }
 
   let balancePayload;
@@ -66,18 +75,23 @@ export async function refreshUsage({ forceToken = false } = {}) {
   }
 
   const now = new Date();
+  const todayKey = localDayKey(now);
+  // The ledger costs up to twelve more requests, so it is read BEFORE the
+  // snapshot is assembled: storing the usage first and the ledger afterwards
+  // left the popup painting a ledger without today's bar for several seconds.
+  const ledger = await buildLedger(token, todayKey);
+
   const snapshot = {
     updatedAt: Date.now(),
-    todayKey: localDayKey(now),
+    todayKey,
     tokenSource: source,
     balance: parseBalance(balancePayload),
     usage,
+    // The day-by-day ledger is read from the API in 31-day chunks (see
+    // `ledger.js`), so nothing is accumulated locally. A failure there must
+    // never fail the whole refresh — the snapshot is usable without it.
+    ledger,
   };
-
-  // The day-by-day ledger is read from the API in 31-day chunks (see
-  // `ledger.js`), so nothing is accumulated locally. A failure here must never
-  // fail the whole refresh — the snapshot is already usable without it.
-  snapshot.ledger = await buildLedger(token, snapshot.todayKey);
 
   await saveSnapshot(snapshot, null);
   return { snapshot, lastError: null };

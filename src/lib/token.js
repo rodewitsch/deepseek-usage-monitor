@@ -12,10 +12,12 @@ export async function discoverPlatformToken({ force = false } = {}) {
   if (existing.token && !force) return existing;
 
   // The page is the authoritative source: `localStorage.userToken`.
-  const fromPage = await readTokenFromPage();
-  if (fromPage) {
-    await saveToken(fromPage.token, 'page');
-    return { token: fromPage.token, source: fromPage.source };
+  // `sawPlatformPage` separates "the user is signed out" (an open console page
+  // answered, there is just no token in it) from "nothing could be looked at".
+  const page = await readTokenFromPage();
+  if (page.token) {
+    await saveToken(page.token, 'page');
+    return { token: page.token, source: page.source };
   }
 
   // Cookies are only a fallback — this origin also stores WAF cookies.
@@ -25,16 +27,24 @@ export async function discoverPlatformToken({ force = false } = {}) {
     return { token: fromCookies.token, source: fromCookies.source };
   }
 
-  return { token: existing.token || null, source: existing.source || null };
+  return {
+    token: existing.token || null,
+    source: existing.source || null,
+    sawPlatformPage: page.sawTab,
+  };
 }
 
 export async function readTokenFromCookies() {
   let cookies = [];
   try {
-    cookies = await chrome.cookies.getAll({ domain: 'deepseek.com' });
+    // Query the whole jar: `getAll({domain})` also matches the WAF/challenge
+    // cookies, and the console may park its session on another deepseek.com
+    // host. Only this origin's values are acceptable, though.
+    cookies = await chrome.cookies.getAll({});
   } catch {
     cookies = [];
   }
+  cookies = cookies.filter((cookie) => cookieHost(cookie).endsWith('deepseek.com'));
 
   const byName = new Map(cookies.map((cookie) => [cookie.name, cookie]));
   for (const name of TOKEN_COOKIE_NAMES) {
@@ -55,20 +65,29 @@ export async function readTokenFromCookies() {
   return null;
 }
 
+/** `HostOnly` → the domain as is; a wildcard cookie (`.deepseek.com`) loses the dot. */
+function cookieHost(cookie) {
+  return String(cookie?.domain || '')
+    .replace(/^\./, '')
+    .toLowerCase();
+}
+
 async function readTokenFromPage() {
   let tabs = [];
   try {
     tabs = await chrome.tabs.query({ url: `${PLATFORM_ORIGIN}/*` });
   } catch {
-    return null;
+    return { token: null, sawTab: false };
   }
 
+  // Refresh pages hold the same `localStorage`, so they are used too — a plain
+  // "is any console page open?" check is all that matters for `sawTab`.
   for (const tab of tabs) {
     if (!tab?.id) continue;
     const token = await readTokenFromTab(tab.id);
-    if (token) return { token, source: 'page' };
+    if (token) return { token, source: 'page', sawTab: true };
   }
-  return null;
+  return { token: null, sawTab: tabs.length > 0 };
 }
 
 async function readTokenFromTab(tabId) {

@@ -886,11 +886,23 @@
   "wafTabRenew": {
     "message": "自动续期控制台会话"
   },
+  "autoOpenSession": {
+    "message": "会话丢失时自动打开控制台"
+  },
+  "autoOpenSessionHint": {
+    "message": "打开一次 platform.deepseek.com（每小时最多一次），让浏览器重新保存会话——否则扩展无法自行恢复。若在那里已退出登录，请手动登录一次。关闭后，弹窗会改为显示一个按钮。"
+  },
   "wafTabRenewHint": {
     "message": "会话令牌过期时，在后台标签页中打开 platform.deepseek.com 几秒钟后自动关闭。关闭此项时，只有您亲自打开控制台后数据才会更新。"
   },
   "renewSession": {
     "message": "续期会话"
+  },
+  "openConsole": {
+    "message": "打开控制台"
+  },
+  "openConsoleAgain": {
+    "message": "再次打开控制台"
   },
   "budgetUnknown": {
     "message": "今日支出未知 · 预算 $budget$",

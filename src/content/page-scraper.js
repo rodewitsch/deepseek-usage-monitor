@@ -36,18 +36,32 @@
 
     const toppedUp = amountAfter(lines, /topped-?up balance/i);
     const granted = amountAfter(lines, /granted balance/i);
-    const windowCost = amountAfter(lines, /^cost$/i, { skip: [/^total cost$/i] });
-    const todayCost = amountAfter(lines, /^(?:cost|expense)s?\(?today\)?$|^(?:cost|expense)s? today$/i, {
-      skip: [/^total cost$/i, /last \d+ days/i],
-    });
+    // Period selector. "Last 30 days" (default) prints `Cost (Last 30 days)`,
+    // `Cost (Today)` and `Tokens (Today)` for sub-ranges. Picking "Today" in
+    // the Time filter instead prints plain `Cost` / `Tokens` next to a
+    // `Cost(USD)` chart title, so those rows are TODAY's numbers, not the
+    // window's — the old code read `Cost` as the 30-day total and never found
+    // a "today" row, which is why the popup showed an API/CNY figure.
+    const todayOnly = lines.includes('Today');
+    const windowCostLabels = todayOnly
+      ? /^cost\s*\(last \d+ days\)$/i
+      : /^cost$/i;
+    const windowCost = amountAfter(lines, windowCostLabels, { skip: [/^total cost$/i] });
+    // `Cost(USD)` is the chart heading and has no space before the parenthesis.
+    const todayCost = todayOnly
+      ? (amountAfter(lines, /^cost\([A-Z]{3}\)$/i) || amountAfter(lines, /^cost$/i, { skip: [/^total cost$/i] }))
+      : amountAfter(lines, /^(?:cost|expense)s?\s*\(?today\)?$|^(?:cost|expense)s? today$/i, {
+          skip: [/^total cost$/i, /last \d+ days/i],
+        });
     const requests = countAfter(lines, /^api requests$/i);
     const tokens = countAfter(lines, /^tokens$/i);
-    const todayTokens = countAfter(lines, /^(?:tokens?|usage)\s*\(?today\)?$|^tokens? today$/i);
+    const todayTokens = todayOnly
+      ? (countAfter(lines, /^tokens$/i) || tokens)
+      : countAfter(lines, /^(?:tokens?|usage)\s*\(?today\)?$|^tokens? today$/i);
 
     if (!toppedUp && !windowCost && !tokens && !todayCost) return null;
 
     const currency = toppedUp?.currency || granted?.currency || windowCost?.currency || 'USD';
-
     return {
       balance: (toppedUp?.value || 0) + (granted?.value || 0),
       toppedUp: toppedUp?.value ?? null,
