@@ -16,6 +16,12 @@
     return data ? { ok: true, data } : { ok: false, reason: 'not-rendered' };
   }
 
+  // `chrome.runtime` is absent when this file is evaluated outside an extension
+  // context (e.g. the file opened directly, or injected into a page by hand).
+  // Touching it there throws "Cannot read properties of undefined (reading
+  // 'onMessage')" and kills the whole script, so bail out quietly instead.
+  if (!globalThis.chrome?.runtime?.onMessage) return;
+
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (message?.type !== 'dsum:scrape-page' && message?.type !== 'dsum:ping') return false;
 

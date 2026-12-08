@@ -218,13 +218,14 @@ async function refreshAndPaint({ forceToken = false } = {}) {
     //     the API/ledger pair is self-consistent (same currency, same day), so
     //     its "today" always replaces the scraped one. The scrape stays as the
     //     fallback for the rounds where the API is blocked.
+    //     The ledger only supplies the COST (it is built from the cost endpoint
+    //     and carries `tokens: 0`); the token count must stay the hourly one.
     if (!result.lastError && result.snapshot?.usage) {
-      const apiToday = todayFromLedger(result.snapshot.ledger, result.snapshot.todayKey || localDayKey());
-      if (apiToday !== null) {
+      const ledgerToday = todayFromLedger(result.snapshot.ledger, result.snapshot.todayKey || localDayKey());
+      if (ledgerToday !== null) {
         result.snapshot.usage = {
           ...result.snapshot.usage,
-          todayCost: apiToday.cost,
-          todayTokens: apiToday.tokens,
+          todayCost: ledgerToday.cost,
           todayUnknown: false,
           todaySource: 'ledger',
         };
@@ -236,6 +237,7 @@ async function refreshAndPaint({ forceToken = false } = {}) {
       await paintBadge(computeBadge(withErrorKind(current, null), settings));
       await afterSuccessfulRefresh(current, settings);
     }
+
 
     // 3. No session at all → nothing that is read locally can help, and the
     //    pages this extension already has open may not even be signed in. The
@@ -258,9 +260,15 @@ async function refreshAndPaint({ forceToken = false } = {}) {
     }
 
     if (!result.lastError) {
-      // One write per round, API numbers over the scrape (if any) — the scrape
+      // One write per round, API numbers over the stored snapshot — the scrape
       // alone was never stored, so the next round cannot inherit its gaps.
-      const merged = scraped.snapshot ? applyApiNumbers(scraped.snapshot, result.snapshot) : null;
+      //
+      // The merge BASE must be the stored snapshot, not `scraped.snapshot`:
+      // a page scrape carries no token row when the console sits on another
+      // period, so merging onto it read `0` as the previous value and stored
+      // that zero over a perfectly good count.
+      const base = (await getSnapshot()).snapshot || scraped.snapshot;
+      const merged = base ? applyApiNumbers(base, result.snapshot) : null;
       if (merged) await saveSnapshot(merged, null);
       await afterSuccessfulRefresh(merged || result.snapshot, settings);
       return merged ? { ...result, snapshot: merged } : result;
@@ -277,7 +285,10 @@ async function refreshAndPaint({ forceToken = false } = {}) {
         await delay(WAF_RENEW_WAIT);
         const retried = await refreshUsage({ forceToken: true });
         if (!retried.lastError) {
-          const merged = scraped.snapshot ? applyApiNumbers(scraped.snapshot, retried.snapshot) : null;
+          // Same rule as above: the stored snapshot is the base, never the
+          // scrape (it may read 0 for a figure it could not find).
+          const base = (await getSnapshot()).snapshot || scraped.snapshot;
+          const merged = base ? applyApiNumbers(base, retried.snapshot) : null;
           if (merged) await saveSnapshot(merged, null);
           await afterSuccessfulRefresh(merged || retried.snapshot, settings);
           return merged ? { ...retried, snapshot: merged } : retried;
@@ -347,28 +358,37 @@ async function openingSessionTab() {
 }
 
 /**
- * Today's total straight from the API ledger (`ledger.js`). Returns `null` when
- * the ledger has no bar for the day, so the caller can leave the value unknown
- * instead of inventing a zero.
+ * Today's figures straight from the API ledger (`ledger.js`).
+ *
+ * The ledger is built from the **cost** endpoint only, so every day it holds
+ * has `tokens: 0` — reading tokens from here overwrote the real hourly count
+ * with a zero ("spent $0.56 / 0 tokens"). Only the cost is taken; the caller
+ * keeps the tokens it already has.
+ *
+ * Returns `null` when the ledger has no bar for the day.
  */
 function todayFromLedger(ledger, todayKey) {
   const day = ledger?.days?.[todayKey];
   if (!day) return null;
-  return { cost: Number(day.cost) || 0, tokens: Number(day.tokens) || 0 };
+  return { cost: Number(day.cost) || 0 };
 }
 
 /**
- * Decides today's token count when neither the hourly payload nor the ledger
- * has it. `today/amount` is a better source than the window, but if it is empty
- * while the window has a row for the same day, the day's share is taken on
- * purpose: showing a figure for a day the API demonstrably has beats a dash.
+ * Today's token count, with the hourly payload as the only real source.
+ *
+ * `usage.todayTokens` is EXACT (the hourly `today/amount` answer sums every
+ * bucket), while `usage.daily` is built from the day-aligned rollup, whose last
+ * bar is YESTERDAY when the window ends at "now" — reading it returned 0 and
+ * wiped the headline. It is only used when the hourly figure is missing, and
+ * then only a positive value is accepted.
  */
 function todayTokensFrom(payload, todayKey) {
   const amount = payload?.usage;
   if (!amount) return 0;
-  if (amount.todayTokens) return amount.todayTokens;
+  if (Number(amount.todayTokens) > 0) return Number(amount.todayTokens);
   const bar = (amount.daily || []).find((day) => day.date === todayKey);
-  return bar ? Number(bar.tokens) || 0 : 0;
+  const fromDaily = Number(bar?.tokens) || 0;
+  return fromDaily;
 }
 
 /**
@@ -380,8 +400,11 @@ function applyApiNumbers(snapshot, apiSnapshot) {
   if (!snapshot?.usage || !apiSnapshot?.usage) return snapshot;
   const api = apiSnapshot.usage;
   const todayKey = apiSnapshot.todayKey || snapshot.todayKey || localDayKey();
+  // Cost may come from the ledger (complete days + today), but the ledger has
+  // no token counts — those must stay the API's hourly figures.
   const ledgerToday = todayFromLedger(apiSnapshot.ledger, todayKey);
-  const apiToday = ledgerToday || (api.todayUnknown ? null : { cost: api.todayCost, tokens: api.todayTokens });
+  const apiToday = ledgerToday || (api.todayUnknown ? null : { cost: api.todayCost });
+  const apiTokens = todayTokensFrom(api, todayKey);
   return {
     ...snapshot,
     balance: apiSnapshot.balance || snapshot.balance,
@@ -389,10 +412,22 @@ function applyApiNumbers(snapshot, apiSnapshot) {
     usage: {
       ...snapshot.usage,
       currency: api.currency || snapshot.usage.currency,
+      // The page scrape has NO per-key / per-model data: it only carries the
+      // headline totals. Merging onto it without copying these dropped the key
+      // list entirely (and with it every per-key "today" figure).
+      keys: api.keys || snapshot.usage.keys || [],
+      models: api.models || snapshot.usage.models || null,
+      daily: api.daily?.length ? api.daily : snapshot.usage.daily,
       windowCost: api.windowCost,
       windowTokens: api.windowTokens,
+      priorDaysCost: api.priorDaysCost,
       todayCost: apiToday ? apiToday.cost : (api.todayUnknown ? null : api.todayCost),
-      todayTokens: apiToday ? apiToday.tokens : todayTokensFrom(api, todayKey),
+      // A round that produced no token figure must not replace a known one:
+      // the hourly answer can occasionally come back empty (a failed request is
+      // swallowed as "no data"), and writing its 0 showed "0 tokens" all day.
+      todayTokens: apiTokens > 0 ? apiTokens : Number(snapshot.usage.todayTokens) || 0,
+      // If neither side knows, say "unknown" instead of a confident zero.
+      todayTokensUnknown: !(apiTokens > 0) && !(Number(snapshot.usage.todayTokens) > 0),
       todayUnknown: !apiToday && Boolean(api.todayUnknown),
       todaySource: 'api',
     },

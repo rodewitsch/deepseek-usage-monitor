@@ -142,8 +142,11 @@ async function failWith(error) {
         usage: previous.snapshot.usage
           ? {
               ...previous.snapshot.usage,
+              // `null` means "unknown" to the UI, but `Number(null) === 0`, so
+              // a later merge would read it as a real zero and store that. The
+              // previous count is kept and only flagged as unknown.
               todayCost: null,
-              todayTokens: null,
+              todayTokens: previous.snapshot.usage.todayTokens ?? null,
               todayUnknown: true,
               stale: true,
             }

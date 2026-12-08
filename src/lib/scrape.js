@@ -79,6 +79,17 @@ export async function refreshFromPage({ store = true } = {}) {
 
   if (!store) return { snapshot, lastError: previous.lastError, tabId: result.tabId };
 
+  // A page scrape may only ever ADD information. It must not shrink a known
+  // figure: the parser reports a partial page (e.g. "Time: Today" with no
+  // token row) as 0, and this write used to replace a complete API snapshot —
+  // then the next API round merged onto that zero and kept it. Only write when
+  // the scrape actually carries today's token count.
+  const previousTokens = Number(previous.snapshot?.usage?.todayTokens) || 0;
+  const mergedTokens = Number(snapshot.usage?.todayTokens) || 0;
+  if (mergedTokens === 0 && previousTokens > 0) {
+    return { snapshot: previous.snapshot, lastError: previous.lastError, tabId: result.tabId, skipped: 'tokens-regression' };
+  }
+
   // Keep any existing error visible: a partial scrape must not hide the fact
   // that the per-key figures could not be fetched. Only the API path decides
   // when an error is resolved — see `refreshAndPaint()`.
@@ -109,7 +120,11 @@ export async function refreshFromPage({ store = true } = {}) {
 export function mergeScrapedSnapshot(page, previousSnapshot, { tokenSource = 'page-scrape' } = {}) {
   const previousUsage = previousSnapshot?.usage || {};
   const hasToday = Number.isFinite(Number(page.todayCost));
-  const hasTodayTokens = Number.isFinite(Number(page.todayTokens));
+  // A parsed `0`/`null` means "the Today row was not on the page": the scraper
+  // returns null for a figure it did not find. Keeping the previous count is
+  // what stops a page read from wiping the API's hourly total.
+  const scrapedTokens = Number(page.todayTokens);
+  const hasTodayTokens = Number.isFinite(scrapedTokens) && scrapedTokens > 0;
   // "Cost(USD)" only applies to the Today period; the window total keeps its
   // own currency, which the balance row carries.
   const nextCurrency = String(page.todayCurrency || page.windowCurrency || page.currency || previousUsage.currency || '')
@@ -138,7 +153,7 @@ export function mergeScrapedSnapshot(page, previousSnapshot, { tokenSource = 'pa
       windowCost: page.windowCost ?? (currencyChanged ? null : (previousUsage.windowCost ?? 0)),
       windowTokens: page.tokens ?? previousUsage.windowTokens ?? 0,
       todayCost: hasToday ? Number(page.todayCost) : (currencyChanged ? null : (previousUsage.todayCost ?? null)),
-      todayTokens: hasTodayTokens ? Number(page.todayTokens) : (previousUsage.todayTokens ?? null),
+      todayTokens: hasTodayTokens ? scrapedTokens : (previousUsage.todayTokens ?? null),
       todayUnknown: !hasToday,
       requests: page.requests ?? null,
       source: 'page',

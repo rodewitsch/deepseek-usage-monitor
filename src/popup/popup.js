@@ -154,16 +154,22 @@ async function refresh(interactive) {
   const current = await getSnapshot();
   renderStatus(current.snapshot, current.lastError);
   try {
-    // 1. Fast path — if a console page happens to be open, read balance and
-    //    period totals from its DOM. This never opens a tab.
+    // The page scrape is NOT stored here. It only paints a quick preview: the
+    // worker below owns the snapshot, and writing a scrape first meant its
+    // "0" placeholders became the stored values whenever the page did not
+    // render the Today row (the card then read "0 tokens" until a lucky round).
     const scraped = await scrapeFromPage();
-    if (scraped.ok) await applyScrapedSnapshot(scraped.data);
+    if (scraped.ok) {
+      const preview = mergeScrapedSnapshot(scraped.data, current.snapshot);
+      renderStatus(preview, null);
+      renderSummary(preview, selectedKeys(preview?.usage, settings));
+    }
 
-    // 2. Per-day / per-key numbers only exist in the console API, so always
-    //    ask the service worker for them (it reuses the scraped values when the
-    //    API is unavailable, and renews an expired WAF token when allowed).
-    //    The response is the authoritative result — re-reading storage alone
-    //    would miss a WAF block that the worker resolved to "cached".
+    // Per-day / per-key numbers only exist in the console API, so always ask
+    // the service worker for them (it reuses the scraped values when the API is
+    // unavailable, and renews an expired WAF token when allowed). The response
+    // is the authoritative result — re-reading storage alone would miss a WAF
+    // block that the worker resolved to "cached".
     const result = await chrome.runtime.sendMessage({ type: 'dsum:refresh' }).catch(() => null);
     lastRefresh = result || null;
   } catch {
@@ -185,12 +191,18 @@ async function applyScrapedSnapshot(page) {
   await saveSnapshot(next, null);
 }
 
+// NOTE: `applyScrapedSnapshot()` is intentionally NOT called from `refresh()`.
+// A page read is a *preview*: its parser returns 0 for any figure the page did
+// not render (e.g. the Today row while the console sits on another period), and
+// storing that overwrote the API's hourly token count for good.
+
 async function render() {
   settings = await getSettings();
   const { snapshot, lastError } = await getSnapshot();
   history = snapshot?.ledger || null;
   if (!keyRegistry) keyRegistry = await getKeyRegistry();
   const selected = selectedKeys(snapshot?.usage, settings);
+
 
   applyLayout(settings);
   renderStatus(snapshot, lastError);

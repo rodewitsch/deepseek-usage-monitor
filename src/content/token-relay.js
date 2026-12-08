@@ -4,6 +4,10 @@
   const REQUEST_EVENT = 'dsum:token-request';
   const RESPONSE_EVENT = 'dsum:token-response';
 
+  // Same guard as `usage-scraper.js`: outside an extension context there is no
+  // `chrome.runtime`, and reading `.onMessage` throws instead of skipping.
+  if (!globalThis.chrome?.runtime?.onMessage) return;
+
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (message?.type !== 'dsum:read-token') return false;
 
