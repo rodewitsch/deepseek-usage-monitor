@@ -895,6 +895,21 @@
   "wafTabRenewHint": {
     "message": "セッショントークンが切れると platform.deepseek.com を数秒間バックグラウンドタブで開いてから閉じます。オフの場合、数字はご自身でコンソールを開いた後でしか更新されません。"
   },
+  "panelSupport": {
+    "message": "ご意見・サポート"
+  },
+  "supportIntro": {
+    "message": "数値の誤りや表示の崩れ、不足している機能はありませんか？ 報告するか、お役に立てているなら感謝をお伝えください。"
+  },
+  "reportIssue": {
+    "message": "GitHub で問題を報告"
+  },
+  "supportBoosty": {
+    "message": "Boosty で支援する"
+  },
+  "supportFooterText": {
+    "message": "お役に立ちましたか？ 拡張機能を支援できます。"
+  },
   "renewSession": {
     "message": "セッションを更新"
   },

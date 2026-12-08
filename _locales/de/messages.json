@@ -895,6 +895,21 @@
   "wafTabRenewHint": {
     "message": "Öffnet platform.deepseek.com für wenige Sekunden in einem Hintergrund-Tab, wenn das Sitzungs-Token abgelaufen ist, und schließt ihn wieder. Ohne diese Option aktualisieren sich die Zahlen erst nach einem eigenen Besuch der Konsole."
   },
+  "panelSupport": {
+    "message": "Feedback & Unterstützung"
+  },
+  "supportIntro": {
+    "message": "Eine falsche Zahl, eine kaputte Seite oder etwas fehlt? Melden Sie es — oder sagen Sie Danke, wenn die Erweiterung Zeit spart."
+  },
+  "reportIssue": {
+    "message": "Problem auf GitHub melden"
+  },
+  "supportBoosty": {
+    "message": "Auf Boosty unterstützen"
+  },
+  "supportFooterText": {
+    "message": "Nützlich? Du kannst die Erweiterung unterstützen."
+  },
   "renewSession": {
     "message": "Sitzung erneuern"
   },

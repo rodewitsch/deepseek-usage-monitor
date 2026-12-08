@@ -895,6 +895,21 @@
   "wafTabRenewHint": {
     "message": "Membuka platform.deepseek.com di tab latar belakang selama beberapa detik saat token sesi kedaluwarsa, lalu menutupnya. Tanpa ini, angka hanya diperbarui setelah Anda sendiri membuka konsol."
   },
+  "panelSupport": {
+    "message": "Masukan & dukungan"
+  },
+  "supportIntro": {
+    "message": "Angka salah, halaman rusak, atau ada yang kurang? Laporkan — atau ucapkan terima kasih bila ekstensi ini menghemat waktu Anda."
+  },
+  "reportIssue": {
+    "message": "Laporkan masalah di GitHub"
+  },
+  "supportBoosty": {
+    "message": "Dukung di Boosty"
+  },
+  "supportFooterText": {
+    "message": "Bermanfaat? Anda bisa mendukung ekstensi ini."
+  },
   "renewSession": {
     "message": "Perbarui sesi"
   },

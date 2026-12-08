@@ -895,6 +895,21 @@
   "wafTabRenewHint": {
     "message": "Ouvre platform.deepseek.com dans un onglet d’arrière-plan pendant quelques secondes lorsque le jeton de session expire, puis le ferme. Sans cela, les chiffres ne se mettent à jour qu’après votre propre visite de la console."
   },
+  "panelSupport": {
+    "message": "Retours et support"
+  },
+  "supportIntro": {
+    "message": "Un chiffre erroné, une page cassée ou quelque chose qui manque ? Signalez-le — ou dites merci si l’extension vous fait gagner du temps."
+  },
+  "reportIssue": {
+    "message": "Signaler un problème sur GitHub"
+  },
+  "supportBoosty": {
+    "message": "Soutenir sur Boosty"
+  },
+  "supportFooterText": {
+    "message": "Utile ? Vous pouvez soutenir l’extension."
+  },
   "renewSession": {
     "message": "Renouveler la session"
   },

@@ -895,6 +895,21 @@
   "wafTabRenewHint": {
     "message": "Abre platform.deepseek.com em uma aba em segundo plano por alguns segundos quando o token de sessão expira e depois a fecha. Sem isso, os números só são atualizados após você acessar o console."
   },
+  "panelSupport": {
+    "message": "Feedback e suporte"
+  },
+  "supportIntro": {
+    "message": "Número errado, página quebrada ou algo faltando? Avise — ou agradeça se a extensão economiza seu tempo."
+  },
+  "reportIssue": {
+    "message": "Reportar problema no GitHub"
+  },
+  "supportBoosty": {
+    "message": "Apoiar no Boosty"
+  },
+  "supportFooterText": {
+    "message": "Útil? Você pode apoiar a extensão."
+  },
   "renewSession": {
     "message": "Renovar sessão"
   },

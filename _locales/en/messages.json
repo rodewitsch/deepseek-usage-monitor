@@ -895,6 +895,21 @@
   "wafTabRenewHint": {
     "message": "Opens platform.deepseek.com in a background tab for a few seconds when the session token expires, then closes it. Without this, the numbers only refresh after you visit the console yourself."
   },
+  "panelSupport": {
+    "message": "Feedback & support"
+  },
+  "supportIntro": {
+    "message": "Found a wrong number, a broken page or something missing? Report it — or say thanks if the extension saves you time."
+  },
+  "reportIssue": {
+    "message": "Report an issue on GitHub"
+  },
+  "supportBoosty": {
+    "message": "Support on Boosty"
+  },
+  "supportFooterText": {
+    "message": "Useful? You can support the extension."
+  },
   "renewSession": {
     "message": "Renew session"
   },

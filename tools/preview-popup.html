@@ -14,6 +14,7 @@
           <h1 data-i18n="popupTitle">DeepSeek Usage Monitor</h1>
           <p class="brand__status">
             <span id="updated" class="muted" data-i18n="popupLoading">Loading…</span>
+            <!-- Rendered only when the session needs a visit to be renewed. -->
             <button id="renew-session" class="link-button" data-i18n="renewSession" hidden>Renew session</button>
           </p>
         </div>
@@ -221,7 +222,23 @@
       </div>
     </div>
 
+    <!--
+      Outside `#layout`: the widgets are re-ordered inside it on every render,
+      so anything placed there would jump around (it appeared ABOVE the cards).
+      As a direct child of the body it is always the last thing in the popup.
+    -->
+    <p class="support">
+      <span data-i18n="supportFooterText">Useful? You can support the extension.</span>
+      <a
+        href="https://boosty.to/rodevich/donate"
+        target="_blank"
+        rel="noreferrer"
+        data-i18n="supportBoosty"
+      >
+        Boosty
+      </a>
+    </p>
+
     <script type="module" src="/tools/preview-popup.js"></script>
   </body>
 </html>
-

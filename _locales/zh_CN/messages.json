@@ -895,6 +895,21 @@
   "wafTabRenewHint": {
     "message": "会话令牌过期时，在后台标签页中打开 platform.deepseek.com 几秒钟后自动关闭。关闭此项时，只有您亲自打开控制台后数据才会更新。"
   },
+  "panelSupport": {
+    "message": "反馈与支持"
+  },
+  "supportIntro": {
+    "message": "数字不对、页面异常或缺少功能？请反馈——如果这个扩展帮你省了时间，也可以说声谢谢。"
+  },
+  "reportIssue": {
+    "message": "在 GitHub 上报告问题"
+  },
+  "supportBoosty": {
+    "message": "在 Boosty 上支持"
+  },
+  "supportFooterText": {
+    "message": "有帮助吗？可以支持一下这个扩展。"
+  },
   "renewSession": {
     "message": "续期会话"
   },

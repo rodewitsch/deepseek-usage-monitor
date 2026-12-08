@@ -895,6 +895,21 @@
   "wafTabRenewHint": {
     "message": "Abre platform.deepseek.com en una pestaña de fondo durante unos segundos cuando el token de sesión caduca y la cierra. Sin esto, las cifras solo se actualizan tras tu propia visita a la consola."
   },
+  "panelSupport": {
+    "message": "Comentarios y soporte"
+  },
+  "supportIntro": {
+    "message": "¿Una cifra incorrecta, una página rota o algo que falta? Repórtalo — o da las gracias si la extensión te ahorra tiempo."
+  },
+  "reportIssue": {
+    "message": "Informar de un problema en GitHub"
+  },
+  "supportBoosty": {
+    "message": "Apoyar en Boosty"
+  },
+  "supportFooterText": {
+    "message": "¿Útil? Puedes apoyar la extensión."
+  },
   "renewSession": {
     "message": "Renovar sesión"
   },

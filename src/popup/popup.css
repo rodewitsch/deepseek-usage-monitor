@@ -129,6 +129,29 @@ h2 {
   color: var(--accent);
 }
 
+/*
+ * Support line, pinned after the last widget. Deliberately quiet: it is a thank
+ * you, not a call to action, so it must never compete with the numbers.
+ */
+.support {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px;
+  margin: 18px 0 2px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.support a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.support a:hover {
+  text-decoration: underline;
+}
+
 .icon-button.is-busy svg {
   animation: spin 0.9s linear infinite;
 }

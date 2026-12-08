@@ -222,6 +222,23 @@
       </div>
     </div>
 
+    <!--
+      Outside `#layout`: the widgets are re-ordered inside it on every render,
+      so anything placed there would jump around (it appeared ABOVE the cards).
+      As a direct child of the body it is always the last thing in the popup.
+    -->
+    <p class="support">
+      <span data-i18n="supportFooterText">Useful? You can support the extension.</span>
+      <a
+        href="https://boosty.to/rodevich/donate"
+        target="_blank"
+        rel="noreferrer"
+        data-i18n="supportBoosty"
+      >
+        Boosty
+      </a>
+    </p>
+
     <script type="module" src="popup.js"></script>
   </body>
 </html>
