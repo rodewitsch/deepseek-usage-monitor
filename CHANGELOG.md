@@ -3,6 +3,18 @@
 All notable changes to this project are documented here.
 Format based on [Keep a Changelog](https://keepachangelog.com/), versioned with [SemVer](https://semver.org/).
 
+### [1.5.4](https://github.com/rodewitsch/deepseek-usage-monitor/compare/v1.5.3...v1.5.4) (2026-12-08)
+
+
+### Fixed
+
+* **usage:** stop zeroing today's token count ([823e0ff](https://github.com/rodewitsch/deepseek-usage-monitor/commit/823e0ff2a2a24a1e1465e833a2939f787d8ec88a))
+
+
+### Added
+
+* **ui:** add feedback and support links ([f1b0678](https://github.com/rodewitsch/deepseek-usage-monitor/commit/f1b06787b808caf0c61672dce9de43b9d7fc4570))
+
 ### [1.5.3](https://github.com/rodewitsch/deepseek-usage-monitor/compare/v1.5.2...v1.5.3) (2026-12-04)
 
 ### Fixed
