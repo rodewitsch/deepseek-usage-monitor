@@ -3,6 +3,18 @@
 All notable changes to this project are documented here.
 Format based on [Keep a Changelog](https://keepachangelog.com/), versioned with [SemVer](https://semver.org/).
 
+### [1.5.5](https://github.com/rodewitsch/deepseek-usage-monitor/compare/v1.5.4...v1.5.5) (2026-12-26)
+
+### Fixed
+
+* **usage:** the popup auto-refresh no longer leaves stale numbers behind — the
+  WAF renewal is now awaited instead of a fixed 6 s pause, and the API is asked
+  again twice after it (`6573cb6`).
+* **usage:** a reload the extension triggered no longer queues an extra refresh
+  round, and the "Renew session" button actually reloads an already-open tab.
+* **popup:** a snapshot written from a page scrape is never treated as fresh, so
+  opening the popup always performs a lookup.
+
 ### [1.5.4](https://github.com/rodewitsch/deepseek-usage-monitor/compare/v1.5.3...v1.5.4) (2026-12-08)
 
 
