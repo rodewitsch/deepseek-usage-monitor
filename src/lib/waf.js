@@ -44,9 +44,10 @@ export async function hasFreshWafCookies() {
 }
 
 /**
- * Tabs opened by {@link ensureWafToken}. `background.js` listens to
- * `tabs.onUpdated` and would otherwise treat them as a user visit and schedule
- * another refresh — an endless create/refresh loop.
+ * Tabs we loaded on purpose to renew the challenge (a background tab opened by
+ * {@link ensureWafToken}, or an already-open console tab we reloaded).
+ * `background.js` listens to `tabs.onUpdated` and would otherwise treat such a
+ * load as a user visit and schedule another refresh — an endless loop.
  */
 const renewTabs = new Set();
 
@@ -55,6 +56,48 @@ export function consumedRenewTab(tabId) {
   if (!renewTabs.has(tabId)) return false;
   renewTabs.delete(tabId);
   return true;
+}
+
+/**
+ * Marks a tab that WE are about to (re)load, so its own `complete` event is
+ * ignored by `tabs.onUpdated`. Without it a reload the extension triggered
+ * queued yet another refresh round — and `consumedRenewTab()` did nothing,
+ * because it only ever removed ids that `ensureWafToken()` had added.
+ */
+export function markRenewTab(tabId) {
+  if (!tabId) return;
+  renewTabs.add(tabId);
+  // A reload that never completes must not poison the tab for the user's next
+  // visit — the mark is only meant to cover the load we just started.
+  setTimeout(() => renewTabs.delete(tabId), 30000);
+}
+
+/**
+ * Fingerprint of the WAF cookies. A renewed token always changes the value
+ * (and usually the expiry), while a session cookie has no `expirationDate` at
+ * all — comparing expiries alone made a renewal invisible and every
+ * `ensureWafToken()` call report failure.
+ */
+export async function wafCookieSignature() {
+  const cookies = await readWafCookies();
+  if (!cookies.length) return '';
+  return cookies
+    .map((cookie) => `${cookie.name}=${cookie.value || ''}@${cookie.expirationDate || 0}`)
+    .sort()
+    .join('|');
+}
+
+/**
+ * Resolves `true` as soon as the WAF cookies differ from `signature` — that is
+ * the challenge has written a fresh token. Resolves `false` on timeout.
+ */
+export async function waitForWafRenewal(signature, { timeoutMs = 8000, intervalMs = 400 } = {}) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    await delay(intervalMs);
+    if ((await wafCookieSignature()) !== signature) return true;
+  }
+  return false;
 }
 
 let renewal = null;
@@ -78,25 +121,22 @@ export function ensureWafToken({ timeoutMs = 10000, waitMs = 1500 } = {}) {
   const run = (async () => {
     let tabId = null;
     try {
-      const beforeExpiry = newestExpiry(await readWafCookies());
+      const before = await wafCookieSignature();
 
       const tab = await chrome.tabs.create({ url: USAGE_PAGE_URL, active: false });
       tabId = tab?.id ?? null;
       if (!tabId) return false;
-      renewTabs.add(tabId);
+      markRenewTab(tabId);
 
       const deadline = Date.now() + timeoutMs;
       while (Date.now() < deadline) {
         await delay(500);
-        const cookies = await readWafCookies();
-        if (cookies.length && newestExpiry(cookies) > beforeExpiry) {
+        if ((await wafCookieSignature()) !== before) {
           await delay(waitMs);
           return true;
         }
       }
-      // The cookie may have already been renewed by someone else while the tab
-      // was loading — that is just as good.
-      return (await hasFreshWafCookies()) && newestExpiry(await readWafCookies()) > beforeExpiry;
+      return false;
     } catch {
       return false;
     } finally {
@@ -111,14 +151,6 @@ export function ensureWafToken({ timeoutMs = 10000, waitMs = 1500 } = {}) {
     renewal = null;
   });
   return renewal;
-}
-
-/** Latest `expirationDate` (ms) among the cookies; 0 for session cookies. */
-function newestExpiry(cookies) {
-  return cookies.reduce((latest, cookie) => {
-    const expiry = cookie.expirationDate ? cookie.expirationDate * 1000 : 0;
-    return Math.max(latest, expiry);
-  }, 0);
 }
 
 /**

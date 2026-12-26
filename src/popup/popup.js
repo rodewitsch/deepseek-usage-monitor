@@ -134,8 +134,10 @@ async function init() {
   const { snapshot } = await getSnapshot();
   // A stale snapshot is obvious; a *fresh-looking* one can still be wrong (the
   // WAF block keeps `updatedAt` moving through page scrapes), so the interval
-  // here is short enough that opening the popup always means a lookup.
-  const isStale = !snapshot?.updatedAt || Date.now() - snapshot.updatedAt > 60 * 1000;
+  // here is short enough that opening the popup always means a lookup — and a
+  // snapshot that was written from a page scrape is never treated as fresh.
+  const isStale =
+    !snapshot?.updatedAt || snapshot.scraped === true || Date.now() - snapshot.updatedAt > 60 * 1000;
   if (isStale) await refresh(false);
   else ui.refresh.classList.remove('is-busy');
 }

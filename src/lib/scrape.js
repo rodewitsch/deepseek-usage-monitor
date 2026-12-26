@@ -70,7 +70,13 @@ export async function refreshFromPage({ store = true } = {}) {
   ]);
 
   if (!result.ok) {
-    return { snapshot: previous.snapshot, lastError: null, skipped: result.reason };
+    // Nothing was read. Returning `previous.snapshot` here (the shape the
+    // API-less fallback uses) made the caller believe a scrape had filled the
+    // numbers in — `cached: true` in the worker response, a "cached" badge in
+    // the popup — while the figure was just the old API one.
+    return store
+      ? { snapshot: previous.snapshot, lastError: previous.lastError, skipped: result.reason }
+      : { snapshot: null, lastError: null, skipped: result.reason };
   }
 
   const snapshot = mergeScrapedSnapshot(result.data, previous.snapshot, {

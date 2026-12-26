@@ -15,7 +15,14 @@ import {
   saveSnapshot,
 } from './lib/settings.js';
 import { fetchServiceStatus, statusHasTrouble } from './lib/status.js';
-import { consumedRenewTab, delay, ensureWafToken } from './lib/waf.js';
+import {
+  consumedRenewTab,
+  delay,
+  ensureWafToken,
+  markRenewTab,
+  waitForWafRenewal,
+  wafCookieSignature,
+} from './lib/waf.js';
 
 const ALARM_NAME = 'dsum-refresh';
 const STATUS_ALARM_NAME = 'dsum-status';
@@ -26,7 +33,9 @@ const SESSION_TAB_WAIT = 8000;
 /** At most one automatic console tab per hour — a stuck session cannot loop. */
 const SESSION_TAB_COOLDOWN_MS = 60 * 60 * 1000;
 /** How long a reloaded console page gets to renew the WAF token. */
-const WAF_RENEW_WAIT = 6000;
+const WAF_RENEW_WAIT = 8000;
+/** How many times the API is asked again after a renewal was started. */
+const WAF_RETRY_ATTEMPTS = 2;
 let refreshing = null;
 let statusChecking = null;
 /** Epoch ms of the last automatic console tab (persisted in storage.local). */
@@ -155,6 +164,12 @@ async function openSessionTab({ userGesture = false } = {}) {
     const existing = tabs.find((entry) => urlPathname(entry.url)?.startsWith('/usage')) || tabs[0];
     if (existing?.id) {
       await chrome.tabs.update(existing.id, { active: true }).catch(() => {});
+      // Activating an old tab does not re-run the challenge: only a page load
+      // writes a fresh `localStorage.userToken`, and the user just asked for a
+      // renewal by pressing the button. Deliberately NOT marked as a renewal
+      // tab: its `complete` event is wanted here — it runs the refresh that
+      // reads the new session.
+      await chrome.tabs.reload(existing.id, { bypassCache: false }).catch(() => {});
       return true;
     }
     const created = await chrome.tabs.create({ url: USAGE_PAGE_URL, active: userGesture });
@@ -277,12 +292,24 @@ async function refreshAndPaint({ forceToken = false } = {}) {
     // 4. WAF block → renew the token. With `wafTabRenew` enabled a short-lived
     //    background tab is used (the challenge only runs in a real document);
     //    otherwise an already-open console tab is reloaded, as before.
+    //
+    //    The renewal is NOT instant: the console is a heavy SPA and the
+    //    challenge writes `aws-waf-token` well after the first paint. A fixed
+    //    pause was a coin flip — the round gave up, the figure stayed stale and
+    //    the user had to press Refresh two or three times. Wait for the page to
+    //    finish AND for the cookie to actually change, then ask again (twice).
     if (result.lastError.kind === 'waf') {
-      const renewed = settings.wafTabRenew
-        ? await ensureWafToken({ timeoutMs: WAF_RENEW_WAIT })
-        : await reloadConsoleTab();
-      if (renewed) {
-        await delay(WAF_RENEW_WAIT);
+      const beforeSignature = await wafCookieSignature();
+      let renewal = null;
+      if (settings.wafTabRenew) {
+        if (await ensureWafToken({ timeoutMs: WAF_RENEW_WAIT })) renewal = { loaded: Promise.resolve(true) };
+      } else {
+        renewal = await reloadConsoleTab();
+      }
+
+      for (let attempt = 0; renewal && attempt < WAF_RETRY_ATTEMPTS; attempt += 1) {
+        await renewal.loaded;
+        await waitForWafRenewal(beforeSignature, { timeoutMs: WAF_RENEW_WAIT });
         const retried = await refreshUsage({ forceToken: true });
         if (!retried.lastError) {
           // Same rule as above: the stored snapshot is the base, never the
@@ -292,6 +319,11 @@ async function refreshAndPaint({ forceToken = false } = {}) {
           if (merged) await saveSnapshot(merged, null);
           await afterSuccessfulRefresh(merged || retried.snapshot, settings);
           return merged ? { ...retried, snapshot: merged } : retried;
+        }
+        // A missing session or a network failure is not cured by a renewal.
+        if (retried.lastError.kind !== 'waf') {
+          result = retried;
+          break;
         }
       }
     }
@@ -346,11 +378,12 @@ async function openingSessionTab() {
     const tabs = await chrome.tabs.query({ url: 'https://platform.deepseek.com/*' });
     const existing = tabs.find((entry) => urlPathname(entry.url)?.startsWith('/usage')) || tabs[0];
     if (existing?.id) {
-      consumedRenewTab(existing.id);
+      markRenewTab(existing.id);
       await chrome.tabs.reload(existing.id, { bypassCache: false });
       return existing.id;
     }
     const created = await chrome.tabs.create({ url: USAGE_PAGE_URL, active: false });
+    markRenewTab(created?.id);
     return created?.id || null;
   } catch {
     return null;
@@ -407,6 +440,13 @@ function applyApiNumbers(snapshot, apiSnapshot) {
   const apiTokens = todayTokensFrom(api, todayKey);
   return {
     ...snapshot,
+    // The API round is the authority, so its timestamps win as well: the base
+    // may be an hours-old page scrape whose `updatedAt` kept the popup from
+    // asking for a refresh at all.
+    updatedAt: apiSnapshot.updatedAt || snapshot.updatedAt,
+    todayKey,
+    scraped: false,
+    stale: false,
     balance: apiSnapshot.balance || snapshot.balance,
     ledger: apiSnapshot.ledger || snapshot.ledger,
     usage: {
@@ -436,20 +476,24 @@ function applyApiNumbers(snapshot, apiSnapshot) {
 
 /**
  * Reloads an already-open console tab so its JavaScript challenge renews the
- * WAF token. Returns `false` when no console tab exists — the extension never
- * creates one here (that is `ensureWafToken()`, opt-in via `wafTabRenew`).
+ * WAF token. Returns `{loaded}` (a promise for the tab's `complete` load) when
+ * a console tab exists, `null` otherwise — the extension never creates one here
+ * (that is `ensureWafToken()`, opt-in via `wafTabRenew`).
  */
 async function reloadConsoleTab() {
   try {
     const tabs = await chrome.tabs.query({ url: 'https://platform.deepseek.com/*' });
     const tab = tabs.find((entry) => urlPathname(entry.url)?.startsWith('/usage')) || tabs[0];
-    if (!tab?.id) return false;
+    if (!tab?.id) return null;
     // Its own `complete` event must not queue another refresh round.
-    consumedRenewTab(tab.id);
+    markRenewTab(tab.id);
+    // Registered BEFORE the reload: a fast load must not slip between the call
+    // and the listener, or every renewal would wait out the whole timeout.
+    const loaded = waitForPage(tab.id, WAF_RENEW_WAIT);
     await chrome.tabs.reload(tab.id, { bypassCache: false });
-    return true;
+    return { loaded };
   } catch {
-    return false;
+    return null;
   }
 }
 
