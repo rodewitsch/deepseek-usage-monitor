@@ -1,4 +1,11 @@
-import { SERIES_COLORS, POPUP_SECTION_IDS, STATUS_PAGE_URL, USAGE_PAGE_URL } from '../lib/constants.js';
+import {
+  POPUP_SECTION_IDS,
+  PRICING_PAGE_URL,
+  SERIES_COLORS,
+  STATUS_PAGE_URL,
+  STORAGE_KEYS,
+  USAGE_PAGE_URL,
+} from '../lib/constants.js';
 import { evaluateBudgets } from '../lib/budget.js';
 import { exportFileName, historyToCsv, historyToJson } from '../lib/exporter.js';
 import { projectToday } from '../lib/forecast.js';
@@ -15,6 +22,14 @@ import {
 import { applyDocumentLanguage, localizeDocument, t } from '../lib/i18n.js';
 import { ensureCatalog } from '../lib/locales.js';
 import { modelLabel } from '../lib/models.js';
+import {
+  describeWindows,
+  formatUtcClock,
+  isPeak,
+  nextTransition,
+  normalisePricing,
+  utcMinutes,
+} from '../lib/pricing.js';
 import { mergeScrapedSnapshot, scrapeFromPage } from '../lib/scrape.js';
 import { getKeyRegistry, getSettings, getSnapshot, saveSettings, saveSnapshot } from '../lib/settings.js';
 
@@ -57,6 +72,15 @@ const ui = {
   exportNote: el('export-note'),
   budgets: el('budgets'),
   budgetList: el('budget-list'),
+  pricingSource: el('pricing-source'),
+  pricingToggle: el('pricing-toggle'),
+  pricingState: el('pricing-state'),
+  pricingNext: el('pricing-next'),
+  pricingSchedule: el('pricing-schedule'),
+  pricingList: el('pricing-list'),
+  pricingCompact: el('pricing-compact'),
+  pricingOffpeak: el('pricing-offpeak'),
+  pricingFallback: el('pricing-fallback'),
   keySelected: el('key-selected'),
   keyClear: el('key-clear'),
   keyList: el('key-list'),
@@ -87,6 +111,12 @@ async function init() {
   localizeDocument();
   ui.openUsage.href = USAGE_PAGE_URL;
   ui.status.href = STATUS_PAGE_URL;
+  ui.pricingSource.href = PRICING_PAGE_URL;
+  // Peak hours change on the clock, not on a refresh: keep the tariff block
+  // honest while the popup stays open.
+  setInterval(() => {
+    void renderPricing();
+  }, 60 * 1000);
   ui.refresh.addEventListener('click', () => refresh(true));
   ui.openOptions.addEventListener('click', () => chrome.runtime.openOptionsPage());
   ui.errorFix.addEventListener('click', () => chrome.runtime.openOptionsPage());
@@ -100,6 +130,11 @@ async function init() {
   });
   ui.exportCsv.addEventListener('click', () => exportHistory('csv'));
   ui.exportJson.addEventListener('click', () => exportHistory('json'));
+  // The compact/full switch lives in the panel header and is remembered.
+  ui.pricingToggle.addEventListener('click', async () => {
+    await saveSettings({ pricingCompact: !settings?.pricingCompact });
+    await render();
+  });
 
   ui.keyList.addEventListener('click', async (event) => {
     const item = event.target.closest('[data-key-id]');
@@ -123,6 +158,7 @@ async function init() {
       render();
     }
     else if (changes.serviceStatus) renderServiceStatus(changes.serviceStatus.newValue);
+    else if (changes[STORAGE_KEYS.pricing]) void renderPricing();
   });
 
 
@@ -211,12 +247,166 @@ async function render() {
   await renderServiceStatus();
   renderSummary(snapshot, selected);
   renderBudgets(snapshot, settings, selected.map((key) => key.id));
+  await renderPricing();
   renderChart(snapshot, settings, selected);
   renderModels(snapshot);
   renderForecast(snapshot, settings);
   renderCompare(snapshot, settings);
   renderKeys(snapshot, settings, selected);
   renderExport(snapshot);
+}
+
+/**
+ * Which tariff applies right now — peak or off-peak — and the per-model prices
+ * of that tariff, taken from the pricing page (stored by the service worker,
+ * re-read at most once a day). The schedule is evaluated locally, so the block
+ * is correct without any network request when the popup opens.
+ */
+async function renderPricing() {
+  const stored = (await chrome.storage.local.get(STORAGE_KEYS.pricing))[STORAGE_KEYS.pricing] || null;
+  const pricing = normalisePricing(stored);
+  const now = new Date();
+  const peak = isPeak(now, pricing);
+  const compact = Boolean(settings?.pricingCompact);
+
+  ui.pricingToggle.classList.toggle('is-collapsed', compact);
+  ui.pricingToggle.title = compact ? t('pricingExpand') : t('pricingCollapse');
+  ui.pricingToggle.setAttribute('aria-label', ui.pricingToggle.title);
+  ui.pricingSchedule.hidden = compact;
+  ui.pricingList.hidden = compact;
+  ui.pricingCompact.hidden = !compact;
+
+  ui.pricingState.textContent = peak ? t('pricingStatePeak') : t('pricingStateOffPeak');
+  ui.pricingState.classList.toggle('is-peak', peak);
+  ui.pricingState.classList.toggle('is-offpeak', !peak);
+
+  const transition = nextTransition(now, pricing);
+  ui.pricingNext.textContent = transition
+    ? t(transition.peak ? 'pricingStarts' : 'pricingUntil', [transitionLabel(transition.at, now)])
+    : '';
+
+  ui.pricingSchedule.textContent = t('pricingSchedule', [describeWindows(pricing.peakWindows)]);
+
+  ui.pricingList.replaceChildren();
+  ui.pricingCompact.replaceChildren();
+  for (const model of pricing.models) {
+    const tier = peak ? model.peak : model.offPeak;
+    ui.pricingList.append(pricingRow(model, tier));
+    ui.pricingCompact.append(pricingCompactRow(model, tier));
+  }
+
+  const notes = [t('pricingOffPeakRatio', [String(Math.round(pricing.offPeakRatio * 100))])];
+  if (pricing.checkedAt) notes.push(t('statusUpdated', [formatRelativeTime(pricing.checkedAt)]));
+  ui.pricingOffpeak.textContent = notes.join(' · ');
+
+  // The built-in schedule is a safety net, and it must say so: showing yesterday's
+  // prices without a hint would look like a fresh read of the page.
+  const loaded = pricing.checkedAt > 0 && pricing.ok;
+  ui.pricingFallback.hidden = loaded;
+  ui.pricingFallback.textContent = loaded ? '' : t('pricingFallback');
+}
+
+/** One model row: the id, the unit and the three rates of the active tier. */
+function pricingRow(model, tier) {
+  const item = document.createElement('li');
+  item.className = 'pricing-item';
+
+  const head = document.createElement('div');
+  head.className = 'pricing-item__head';
+
+  const name = document.createElement('span');
+  name.className = 'pricing-item__name';
+  name.textContent = model.id;
+
+  const unit = document.createElement('span');
+  unit.className = 'pricing-item__unit';
+  unit.textContent = t('pricingPerMillion');
+
+  head.append(name, unit);
+
+  const rates = document.createElement('div');
+  rates.className = 'pricing-item__rates';
+  const entries = [
+    ['pricingHit', tier.hit],
+    ['pricingMiss', tier.miss],
+    ['pricingOutput', tier.out],
+  ];
+  for (const [labelKey, value] of entries) {
+    const rate = document.createElement('span');
+    rate.className = 'pricing-rate';
+
+    const label = document.createElement('span');
+    label.className = 'pricing-rate__label';
+    label.textContent = t(labelKey);
+
+    const amount = document.createElement('b');
+    amount.textContent = formatPrice(value);
+
+    rate.append(label, amount);
+    rates.append(rate);
+  }
+
+  item.append(head, rates);
+  return item;
+}
+
+/**
+ * Compact row: `deepseek-flash  $0.003 / $0.15 / $0.60`. The order of the three
+ * values is spelled out in the tooltip — labels would eat the whole width of a
+ * 360 px popup.
+ */
+function pricingCompactRow(model, tier) {
+  const item = document.createElement('li');
+  item.className = 'pricing-row';
+
+  const name = document.createElement('span');
+  name.className = 'pricing-row__name';
+  name.textContent = model.id;
+
+  const rates = document.createElement('span');
+  rates.className = 'pricing-row__rates';
+  rates.textContent = [tier.hit, tier.miss, tier.out].map(formatPrice).join(' / ');
+  rates.title = [
+    t('pricingHit'),
+    t('pricingMiss'),
+    t('pricingOutput'),
+    t('pricingPerMillion'),
+  ].join(' · ');
+
+  item.append(name, rates);
+  return item;
+}
+
+/**
+ * `$0.60` / `$0.003` — cents get two decimals, sub-cent prices keep the digits
+ * the page shows, and float dust (`0.15000000000000002`) never reaches the UI.
+ */
+function formatPrice(value) {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) return '—';
+  const text =
+    parsed >= 0.1 ? parsed.toFixed(2) : parsed.toFixed(6).replace(/\.?0+$/, '');
+  return `$${text}`;
+}
+
+/**
+ * `10:00` for a boundary later today, `Mon 01:00` when it is another UTC day —
+ * a bare clock would read as "in an hour" for a window that starts on Monday.
+ */
+function transitionLabel(at, now) {
+  const date = new Date(at);
+  const clock = formatUtcClock(utcMinutes(date));
+  if (Math.floor(at / 86400000) === Math.floor(now.getTime() / 86400000)) return clock;
+  let weekday = '';
+  try {
+    weekday = date.toLocaleDateString(chrome.i18n.getUILanguage(), {
+      weekday: 'short',
+      timeZone: 'UTC',
+    });
+  } catch {
+    weekday = '';
+  }
+  return weekday ? `${weekday} ${clock}` : clock;
 }
 
 /** Per-model spend for the aggregation window, plus the prompt-cache savings. */

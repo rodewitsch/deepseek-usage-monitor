@@ -72,7 +72,24 @@ const storage = {
     k2: { name: 'Playground', firstSeen: shiftDayKey(today, -40), lastSeen: today, lastUsedDay: today },
     k3: { name: 'Old staging', firstSeen: shiftDayKey(today, -40), lastSeen: today, lastUsedDay: shiftDayKey(today, -23) },
   },
+  // Peak/off-peak schedule as the service worker stores it.
+  pricingSchedule: {
+    peakWindows: [
+      [60, 240],
+      [360, 600],
+    ],
+    offPeakRatio: 0.5,
+    models: [
+      { id: 'deepseek-flash', peak: { hit: 0.006, miss: 0.3, out: 1.2 }, offPeak: { hit: 0.003, miss: 0.15, out: 0.6 } },
+      { id: 'deepseek-v4-pro', peak: { hit: 0.044, miss: 1.32, out: 3.96 }, offPeak: { hit: 0.022, miss: 0.66, out: 1.98 } },
+    ],
+    checkedAt: Date.now() - 3 * 3600 * 1000,
+    ok: true,
+  },
 };
+
+// `?compact` renders the tariff panel in its compact (collapsed) form.
+if (new URLSearchParams(location.search).has('compact')) settings.pricingCompact = true;
 
 // `?waf` renders the state the bug report is about: the API is blocked, so
 // today's figure is unknown and the session needs a renewal.

@@ -926,5 +926,70 @@
         "content": "$1"
       }
     }
+  },
+  "sectionPricingName": {
+    "message": "Jam sibuk & harga"
+  },
+  "pricingSource": {
+    "message": "Halaman harga"
+  },
+  "pricingStatePeak": {
+    "message": "Sekarang jam sibuk"
+  },
+  "pricingStateOffPeak": {
+    "message": "Sekarang di luar jam sibuk"
+  },
+  "pricingUntil": {
+    "message": "Sibuk hingga $time$ UTC",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "pricingStarts": {
+    "message": "Jam sibuk berikutnya pukul $time$ UTC",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "pricingSchedule": {
+    "message": "Sibuk: $windows$ UTC, Sen–Jum (libur nasional Tiongkok di luar jam sibuk)",
+    "placeholders": {
+      "windows": {
+        "content": "$1"
+      }
+    }
+  },
+  "pricingHit": {
+    "message": "cache hit"
+  },
+  "pricingMiss": {
+    "message": "cache miss"
+  },
+  "pricingOutput": {
+    "message": "keluaran"
+  },
+  "pricingPerMillion": {
+    "message": "per 1 juta token"
+  },
+  "pricingOffPeakRatio": {
+    "message": "Di luar jam sibuk: $percent$% dari tarif sibuk",
+    "placeholders": {
+      "percent": {
+        "content": "$1"
+      }
+    }
+  },
+  "pricingFallback": {
+    "message": "Halaman harga tidak dapat dimuat — menampilkan jadwal bawaan."
+  },
+  "pricingCollapse": {
+    "message": "Tampilan ringkas"
+  },
+  "pricingExpand": {
+    "message": "Tampilan lengkap"
   }
 }

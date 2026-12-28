@@ -926,5 +926,70 @@
         "content": "$1"
       }
     }
+  },
+  "sectionPricingName": {
+    "message": "Пиковые часы и тарифы"
+  },
+  "pricingSource": {
+    "message": "Страница тарифов"
+  },
+  "pricingStatePeak": {
+    "message": "Сейчас пиковые часы"
+  },
+  "pricingStateOffPeak": {
+    "message": "Сейчас непиковые часы"
+  },
+  "pricingUntil": {
+    "message": "Пик до $time$ UTC",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "pricingStarts": {
+    "message": "Следующий пик в $time$ UTC",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "pricingSchedule": {
+    "message": "Пик: $windows$ UTC, пн–пт (праздники КНР — непиковый тариф)",
+    "placeholders": {
+      "windows": {
+        "content": "$1"
+      }
+    }
+  },
+  "pricingHit": {
+    "message": "вход (кэш)"
+  },
+  "pricingMiss": {
+    "message": "вход (без кэша)"
+  },
+  "pricingOutput": {
+    "message": "выход"
+  },
+  "pricingPerMillion": {
+    "message": "за 1 млн токенов"
+  },
+  "pricingOffPeakRatio": {
+    "message": "Непик: $percent$% от пика",
+    "placeholders": {
+      "percent": {
+        "content": "$1"
+      }
+    }
+  },
+  "pricingFallback": {
+    "message": "Не удалось загрузить страницу тарифов — показан встроенный график."
+  },
+  "pricingCollapse": {
+    "message": "Короткий вид"
+  },
+  "pricingExpand": {
+    "message": "Полный вид"
   }
 }

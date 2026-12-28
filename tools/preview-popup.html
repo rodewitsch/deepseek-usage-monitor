@@ -122,6 +122,57 @@
         </section>
       </div>
 
+      <div class="section-wrap" data-section="pricing">
+        <section id="pricing" class="section">
+          <div class="section__head">
+            <h2 data-i18n="sectionPricingName">Peak hours &amp; pricing</h2>
+            <div class="section__tools">
+              <a
+                id="pricing-source"
+                class="section__link"
+                href="https://api-docs.deepseek.com/quick_start/pricing/"
+                target="_blank"
+                rel="noreferrer"
+                data-i18n="pricingSource"
+                >Pricing page</a
+              >
+              <!-- Toggles the panel between the full and the compact view. -->
+              <button
+                id="pricing-toggle"
+                class="icon-button icon-button--small"
+                type="button"
+                data-i18n-title="pricingCollapse"
+                data-i18n-aria-label="pricingCollapse"
+                title="Compact view"
+                aria-label="Compact view"
+              >
+                <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+                  <path
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    d="m6 15 6-6 6 6"
+                  />
+                </svg>
+              </button>
+            </div>
+          </div>
+          <div class="pricing">
+            <div class="pricing__head">
+              <span id="pricing-state" class="pricing__state">—</span>
+              <span id="pricing-next" class="pricing__next"></span>
+            </div>
+            <p id="pricing-schedule" class="pricing__schedule"></p>
+            <ul id="pricing-list" class="pricing-list"></ul>
+            <ul id="pricing-compact" class="pricing-compact" hidden></ul>
+            <p id="pricing-offpeak" class="pricing__note"></p>
+          </div>
+          <p id="pricing-fallback" class="cache-note" hidden></p>
+        </section>
+      </div>
+
       <div class="section-wrap" data-section="forecast">
         <section id="forecast" class="section" hidden>
           <div class="forecast">

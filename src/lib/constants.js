@@ -12,6 +12,15 @@ export const STATUS_PAGE_URL = 'https://status.deepseek.com';
  */
 export const STATUS_ENDPOINT = `${STATUS_PAGE_URL}/api/status-page/6410630422455/summary/active`;
 
+/** Public pricing page (peak hours + per-model prices). */
+export const PRICING_PAGE_URL = 'https://api-docs.deepseek.com/quick_start/pricing/';
+/**
+ * Markdown twin of the pricing page. It is a static asset (the rendered page
+ * is a JS app), so the service worker can read it without opening a tab — the
+ * same content, far easier to parse than the DOM.
+ */
+export const PRICING_MD_URL = 'https://api-docs.deepseek.com/quick_start/pricing.md';
+
 export const ENDPOINTS = {
   userSummary: `${PLATFORM_ORIGIN}/api/v0/users/get_user_summary`,
   usageAmountByKey: `${PLATFORM_ORIGIN}/api/v0/usage/by_api_key/amount`,
@@ -47,6 +56,7 @@ export const WAF_COOKIE_NAMES = ['aws-waf-token', 'smidV2'];
 export const POPUP_SECTIONS = [
   { id: 'summary', i18n: 'sectionSummaryName' },
   { id: 'budgets', i18n: 'sectionBudgetsName' },
+  { id: 'pricing', i18n: 'sectionPricingName' },
   { id: 'forecast', i18n: 'forecastTitle' },
   { id: 'compare', i18n: 'sectionCompareName' },
   { id: 'chart', i18n: 'recentSpend' },
@@ -100,6 +110,8 @@ export const DEFAULT_SETTINGS = {
   showMonthComparison: true,
   /** Show the "balance runs out on …" estimate in the popup. */
   showDepletion: true,
+  /** Show the tariff panel (peak hours & pricing) in its compact form. */
+  pricingCompact: false,
   /** Days of the ledger used for the depletion estimate (0 = whole ledger). */
   depletionWindowDays: 30,
   /** Opt-in: briefly open a background tab to refresh the console session. */
@@ -151,4 +163,6 @@ export const STORAGE_KEYS = {
   keyRegistry: 'apiKeyRegistry',
   status: 'serviceStatus',
   statusNotified: 'statusNotified',
+  /** Peak/off-peak schedule + prices read from the pricing page (daily). */
+  pricing: 'pricingSchedule',
 };

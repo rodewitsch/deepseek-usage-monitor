@@ -5,6 +5,7 @@ import { STORAGE_KEYS, USAGE_PAGE_URL, WAF_COOKIE_NAMES } from './lib/constants.
 import { isHostOrSubdomain, localDayKey, normaliseNotificationText, urlPathname } from './lib/format.js';
 import { t } from './lib/i18n.js';
 import { ensureCatalog } from './lib/locales.js';
+import { PRICING_RETRY_MS, PRICING_TTL_MS, fetchPricingSchedule, normalisePricing } from './lib/pricing.js';
 import { refreshUsage } from './lib/refresh.js';
 import { refreshFromPage } from './lib/scrape.js';
 import {
@@ -783,6 +784,9 @@ async function checkStatus() {
   if (statusChecking) return statusChecking;
   statusChecking = (async () => {
     const settings = await getSettings();
+    // Independent of the status page, but the same cadence: the pricing page is
+    // re-read at most once a day (see `ensurePricing()`).
+    void ensurePricing();
     const result = await fetchServiceStatus();
     if (!result.ok) return result;
 
@@ -863,6 +867,44 @@ async function paintBadge(badge) {
   await chrome.action.setTitle({ title: badge?.title || t('actionTitle') });
 }
 
+/**
+ * Peak/off-peak schedule + prices from the pricing page.
+ *
+ * Read AT MOST once a day: the page changes rarely and the popup only needs
+ * the stored copy. A failed read is retried after an hour so a momentary
+ * network blip does not leave the fallback schedule in place for 24 h.
+ * Several triggers (worker start, every refresh round, the status alarm) call
+ * this; the stored timestamp is what actually throttles the fetch.
+ */
+let pricingRefreshing = null;
+
+async function ensurePricing() {
+  if (pricingRefreshing) return pricingRefreshing;
+  pricingRefreshing = (async () => {
+    const stored = (await chrome.storage.local.get(STORAGE_KEYS.pricing))[STORAGE_KEYS.pricing] || null;
+    const checkedAt = Number(stored?.checkedAt) || 0;
+    const ttl = stored?.ok === false ? PRICING_RETRY_MS : PRICING_TTL_MS;
+    if (checkedAt && Date.now() - checkedAt < ttl) return stored;
+
+    const result = await fetchPricingSchedule();
+    const next = result.ok
+      ? { ...normalisePricing(result.pricing), checkedAt: Date.now(), ok: true, error: null }
+      : {
+          ...normalisePricing(stored),
+          checkedAt: Date.now(),
+          ok: false,
+          error: result.error || 'fetch-failed',
+        };
+    await chrome.storage.local.set({ [STORAGE_KEYS.pricing]: next });
+    return next;
+  })();
+  try {
+    return await pricingRefreshing;
+  } finally {
+    pricingRefreshing = null;
+  }
+}
+
 async function scheduleAlarm() {
   const settings = await getSettings();
   await chrome.alarms.clear(ALARM_NAME);
@@ -896,4 +938,7 @@ async function ensureStatusAlarm() {
 
 // Re-create the status alarm as soon as the worker starts.
 void ensureStatusAlarm();
+// Cheap when the stored schedule is fresh (< 24 h); the fetch itself is
+// throttled inside `ensurePricing()`.
+void ensurePricing();
 

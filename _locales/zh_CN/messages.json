@@ -926,5 +926,70 @@
         "content": "$1"
       }
     }
+  },
+  "sectionPricingName": {
+    "message": "高峰时段与价格"
+  },
+  "pricingSource": {
+    "message": "价格页面"
+  },
+  "pricingStatePeak": {
+    "message": "当前为高峰时段"
+  },
+  "pricingStateOffPeak": {
+    "message": "当前为低峰时段"
+  },
+  "pricingUntil": {
+    "message": "高峰持续至 $time$ UTC",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "pricingStarts": {
+    "message": "下次高峰于 $time$ UTC 开始",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "pricingSchedule": {
+    "message": "高峰：$windows$ UTC，周一至周五（中国法定节假日为低峰）",
+    "placeholders": {
+      "windows": {
+        "content": "$1"
+      }
+    }
+  },
+  "pricingHit": {
+    "message": "缓存命中"
+  },
+  "pricingMiss": {
+    "message": "缓存未命中"
+  },
+  "pricingOutput": {
+    "message": "输出"
+  },
+  "pricingPerMillion": {
+    "message": "每百万 token"
+  },
+  "pricingOffPeakRatio": {
+    "message": "低峰：高峰价格的 $percent$%",
+    "placeholders": {
+      "percent": {
+        "content": "$1"
+      }
+    }
+  },
+  "pricingFallback": {
+    "message": "无法加载价格页面 — 显示内置时间表。"
+  },
+  "pricingCollapse": {
+    "message": "紧凑视图"
+  },
+  "pricingExpand": {
+    "message": "详细视图"
   }
 }

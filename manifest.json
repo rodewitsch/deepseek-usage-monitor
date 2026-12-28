@@ -17,7 +17,8 @@
   ],
   "host_permissions": [
     "https://platform.deepseek.com/*",
-    "https://status.deepseek.com/*"
+    "https://status.deepseek.com/*",
+    "https://api-docs.deepseek.com/*"
   ],
   "background": {
     "service_worker": "src/background.js",

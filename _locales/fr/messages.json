@@ -926,5 +926,70 @@
         "content": "$1"
       }
     }
+  },
+  "sectionPricingName": {
+    "message": "Heures de pointe et tarifs"
+  },
+  "pricingSource": {
+    "message": "Page des tarifs"
+  },
+  "pricingStatePeak": {
+    "message": "Heures de pointe en ce moment"
+  },
+  "pricingStateOffPeak": {
+    "message": "Heures creuses en ce moment"
+  },
+  "pricingUntil": {
+    "message": "Pointe jusqu’à $time$ UTC",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "pricingStarts": {
+    "message": "Prochaine pointe à $time$ UTC",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "pricingSchedule": {
+    "message": "Pointe : $windows$ UTC, lun–ven (jours fériés chinois en heures creuses)",
+    "placeholders": {
+      "windows": {
+        "content": "$1"
+      }
+    }
+  },
+  "pricingHit": {
+    "message": "cache trouvé"
+  },
+  "pricingMiss": {
+    "message": "cache manqué"
+  },
+  "pricingOutput": {
+    "message": "sortie"
+  },
+  "pricingPerMillion": {
+    "message": "pour 1 M de tokens"
+  },
+  "pricingOffPeakRatio": {
+    "message": "Heures creuses : $percent$ % de la pointe",
+    "placeholders": {
+      "percent": {
+        "content": "$1"
+      }
+    }
+  },
+  "pricingFallback": {
+    "message": "Impossible de charger la page des tarifs — plan intégré affiché."
+  },
+  "pricingCollapse": {
+    "message": "Vue compacte"
+  },
+  "pricingExpand": {
+    "message": "Vue détaillée"
   }
 }

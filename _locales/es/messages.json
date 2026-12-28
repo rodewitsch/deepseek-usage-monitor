@@ -926,5 +926,70 @@
         "content": "$1"
       }
     }
+  },
+  "sectionPricingName": {
+    "message": "Horas pico y precios"
+  },
+  "pricingSource": {
+    "message": "Página de precios"
+  },
+  "pricingStatePeak": {
+    "message": "Ahora: horas pico"
+  },
+  "pricingStateOffPeak": {
+    "message": "Ahora: fuera de pico"
+  },
+  "pricingUntil": {
+    "message": "Pico hasta $time$ UTC",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "pricingStarts": {
+    "message": "Próximo pico a las $time$ UTC",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "pricingSchedule": {
+    "message": "Pico: $windows$ UTC, lun–vie (festivos chinos fuera de pico)",
+    "placeholders": {
+      "windows": {
+        "content": "$1"
+      }
+    }
+  },
+  "pricingHit": {
+    "message": "acierto de caché"
+  },
+  "pricingMiss": {
+    "message": "fallo de caché"
+  },
+  "pricingOutput": {
+    "message": "salida"
+  },
+  "pricingPerMillion": {
+    "message": "por 1 M de tokens"
+  },
+  "pricingOffPeakRatio": {
+    "message": "Fuera de pico: $percent$% del pico",
+    "placeholders": {
+      "percent": {
+        "content": "$1"
+      }
+    }
+  },
+  "pricingFallback": {
+    "message": "No se pudo cargar la página de precios — se muestra el horario integrado."
+  },
+  "pricingCollapse": {
+    "message": "Vista compacta"
+  },
+  "pricingExpand": {
+    "message": "Vista detallada"
   }
 }

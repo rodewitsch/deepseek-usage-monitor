@@ -926,5 +926,70 @@
         "content": "$1"
       }
     }
+  },
+  "sectionPricingName": {
+    "message": "पीक घंटे और कीमतें"
+  },
+  "pricingSource": {
+    "message": "मूल्य पृष्ठ"
+  },
+  "pricingStatePeak": {
+    "message": "अभी पीक घंटे हैं"
+  },
+  "pricingStateOffPeak": {
+    "message": "अभी ऑफ-पीक घंटे हैं"
+  },
+  "pricingUntil": {
+    "message": "$time$ UTC तक पीक",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "pricingStarts": {
+    "message": "अगला पीक $time$ UTC पर",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "pricingSchedule": {
+    "message": "पीक: $windows$ UTC, सोम–शुक्र (चीनी सार्वजनिक छुट्टियाँ ऑफ-पीक)",
+    "placeholders": {
+      "windows": {
+        "content": "$1"
+      }
+    }
+  },
+  "pricingHit": {
+    "message": "कैश हिट"
+  },
+  "pricingMiss": {
+    "message": "कैश मिस"
+  },
+  "pricingOutput": {
+    "message": "आउटपुट"
+  },
+  "pricingPerMillion": {
+    "message": "प्रति 1M टोकन"
+  },
+  "pricingOffPeakRatio": {
+    "message": "ऑफ-पीक: पीक का $percent$%",
+    "placeholders": {
+      "percent": {
+        "content": "$1"
+      }
+    }
+  },
+  "pricingFallback": {
+    "message": "मूल्य पृष्ठ लोड नहीं हो सका — अंतर्निहित शेड्यूल दिखाया गया है।"
+  },
+  "pricingCollapse": {
+    "message": "संक्षिप्त रूप"
+  },
+  "pricingExpand": {
+    "message": "विस्तृत रूप"
   }
 }

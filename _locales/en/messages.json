@@ -926,5 +926,70 @@
         "content": "$1"
       }
     }
+  },
+  "sectionPricingName": {
+    "message": "Peak hours & pricing"
+  },
+  "pricingSource": {
+    "message": "Pricing page"
+  },
+  "pricingStatePeak": {
+    "message": "Peak hours now"
+  },
+  "pricingStateOffPeak": {
+    "message": "Off-peak hours now"
+  },
+  "pricingUntil": {
+    "message": "Peak until $time$ UTC",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "pricingStarts": {
+    "message": "Next peak at $time$ UTC",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "pricingSchedule": {
+    "message": "Peak: $windows$ UTC, Mon–Fri (Chinese public holidays are off-peak)",
+    "placeholders": {
+      "windows": {
+        "content": "$1"
+      }
+    }
+  },
+  "pricingHit": {
+    "message": "cache hit"
+  },
+  "pricingMiss": {
+    "message": "cache miss"
+  },
+  "pricingOutput": {
+    "message": "output"
+  },
+  "pricingPerMillion": {
+    "message": "per 1M tokens"
+  },
+  "pricingOffPeakRatio": {
+    "message": "Off-peak: $percent$% of peak",
+    "placeholders": {
+      "percent": {
+        "content": "$1"
+      }
+    }
+  },
+  "pricingFallback": {
+    "message": "Could not load the pricing page — showing the built-in schedule."
+  },
+  "pricingCollapse": {
+    "message": "Compact view"
+  },
+  "pricingExpand": {
+    "message": "Detailed view"
   }
 }

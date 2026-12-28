@@ -926,5 +926,70 @@
         "content": "$1"
       }
     }
+  },
+  "sectionPricingName": {
+    "message": "Spitzenzeiten & Preise"
+  },
+  "pricingSource": {
+    "message": "Preisseite"
+  },
+  "pricingStatePeak": {
+    "message": "Jetzt Spitzenzeiten"
+  },
+  "pricingStateOffPeak": {
+    "message": "Jetzt Nebenzeit"
+  },
+  "pricingUntil": {
+    "message": "Spitze bis $time$ UTC",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "pricingStarts": {
+    "message": "Nächste Spitze um $time$ UTC",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "pricingSchedule": {
+    "message": "Spitze: $windows$ UTC, Mo–Fr (chin. Feiertage = Nebenzeit)",
+    "placeholders": {
+      "windows": {
+        "content": "$1"
+      }
+    }
+  },
+  "pricingHit": {
+    "message": "Cache-Treffer"
+  },
+  "pricingMiss": {
+    "message": "Cache-Miss"
+  },
+  "pricingOutput": {
+    "message": "Ausgabe"
+  },
+  "pricingPerMillion": {
+    "message": "pro 1 Mio. Tokens"
+  },
+  "pricingOffPeakRatio": {
+    "message": "Nebenzeit: $percent$ % der Spitzenpreise",
+    "placeholders": {
+      "percent": {
+        "content": "$1"
+      }
+    }
+  },
+  "pricingFallback": {
+    "message": "Preisseite nicht erreichbar — eingebauter Zeitplan wird angezeigt."
+  },
+  "pricingCollapse": {
+    "message": "Kompakte Ansicht"
+  },
+  "pricingExpand": {
+    "message": "Vollständige Ansicht"
   }
 }

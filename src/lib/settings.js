@@ -22,6 +22,8 @@ export function normaliseSettings(raw) {
   settings.showDecimals = settings.showDecimals !== false;
   settings.showMonthComparison = settings.showMonthComparison !== false;
   settings.showDepletion = settings.showDepletion !== false;
+  // The tariff panel is expanded by default; collapsing it is an explicit choice.
+  settings.pricingCompact = settings.pricingCompact === true;
   settings.budgetNotifications = settings.budgetNotifications !== false;
   settings.paceAlerts = settings.paceAlerts !== false;
   settings.spikeAlerts = settings.spikeAlerts !== false;

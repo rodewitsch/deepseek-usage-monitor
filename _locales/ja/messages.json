@@ -926,5 +926,70 @@
         "content": "$1"
       }
     }
+  },
+  "sectionPricingName": {
+    "message": "ピーク時間と料金"
+  },
+  "pricingSource": {
+    "message": "料金ページ"
+  },
+  "pricingStatePeak": {
+    "message": "現在はピーク時間"
+  },
+  "pricingStateOffPeak": {
+    "message": "現在はオフピーク"
+  },
+  "pricingUntil": {
+    "message": "$time$ UTC までピーク",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "pricingStarts": {
+    "message": "次のピークは $time$ UTC",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "pricingSchedule": {
+    "message": "ピーク: $windows$ UTC、月〜金（中国の祝日は終日オフピーク）",
+    "placeholders": {
+      "windows": {
+        "content": "$1"
+      }
+    }
+  },
+  "pricingHit": {
+    "message": "キャッシュヒット"
+  },
+  "pricingMiss": {
+    "message": "キャッシュミス"
+  },
+  "pricingOutput": {
+    "message": "出力"
+  },
+  "pricingPerMillion": {
+    "message": "100万トークンあたり"
+  },
+  "pricingOffPeakRatio": {
+    "message": "オフピーク: ピークの $percent$%",
+    "placeholders": {
+      "percent": {
+        "content": "$1"
+      }
+    }
+  },
+  "pricingFallback": {
+    "message": "料金ページを読み込めませんでした — 組み込みのスケジュールを表示しています。"
+  },
+  "pricingCollapse": {
+    "message": "コンパクト表示"
+  },
+  "pricingExpand": {
+    "message": "詳細表示"
   }
 }
