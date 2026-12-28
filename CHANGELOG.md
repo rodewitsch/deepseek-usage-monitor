@@ -3,6 +3,19 @@
 All notable changes to this project are documented here.
 Format based on [Keep a Changelog](https://keepachangelog.com/), versioned with [SemVer](https://semver.org/).
 
+### [1.5.6](https://github.com/rodewitsch/deepseek-usage-monitor/compare/v1.5.5...v1.5.6) (2026-12-28)
+
+### Added
+
+* **pricing:** new "Peak hours & pricing" panel — it says whether peak hours are
+  active right now (01:00–04:00 and 06:00–10:00 UTC, Mon–Fri), when the tariff
+  switches next, and lists the cache-hit / cache-miss / output prices per 1M
+  tokens of the tariff that is currently in effect.
+* **pricing:** the schedule and prices are read from the public pricing page
+  (`api-docs.deepseek.com/quick_start/pricing.md`) at most once a day and cached
+  in `storage.local`; a built-in copy is used until the first successful read.
+  The panel has a compact/full view toggle in its header, remembered in settings.
+
 ### [1.5.5](https://github.com/rodewitsch/deepseek-usage-monitor/compare/v1.5.4...v1.5.5) (2026-12-26)
 
 ### Fixed
