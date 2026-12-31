@@ -38,6 +38,8 @@ const WAF_RENEW_WAIT = 8000;
 /** How many times the API is asked again after a renewal was started. */
 const WAF_RETRY_ATTEMPTS = 2;
 let refreshing = null;
+/** A refresh requested by a tab/cookie event while one is already in flight. */
+let pendingRefresh = null;
 let statusChecking = null;
 /** Epoch ms of the last automatic console tab (persisted in storage.local). */
 let lastSessionTabAt = 0;
@@ -83,7 +85,8 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
   clearTimeout(tabRefreshTimer);
   // Let the React app render before scraping.
   tabRefreshTimer = setTimeout(() => {
-    void refreshAndPaint({ forceToken: true });
+    tabRefreshTimer = null;
+    queueRefresh({ forceToken: true });
   }, 1500);
 });
 
@@ -108,9 +111,13 @@ chrome.cookies.onChanged.addListener(({ cookie, removed }) => {
   if (removed || !cookieMatchesDomain(cookie?.domain, 'deepseek.com')) return;
   if (!WAF_COOKIE_NAMES.includes(cookie.name)) return;
 
-  clearTimeout(wafRenewTimer);
+  // Do not restart the debounce on every write: an open console tab may keep
+  // touching the cookie, and resetting the timer would postpone the refresh
+  // forever. One pending timer per burst is enough.
+  if (wafRenewTimer !== null) return;
   wafRenewTimer = setTimeout(() => {
-    void refreshAndPaint();
+    wafRenewTimer = null;
+    queueRefresh();
   }, 2000);
 });
 
@@ -201,6 +208,23 @@ function waitForPage(tabId, timeoutMs) {
     chrome.tabs.onUpdated.addListener(onUpdated);
     timer = setTimeout(() => finish(false), timeoutMs);
   });
+}
+
+/**
+ * Runs a background refresh, or remembers a single follow-up when one is
+ * already in flight. Previously such a request (e.g. the one triggered by
+ * opening the usage tab) was dropped when it coincided with another round:
+ * `refreshAndPaint()` returned the in-flight promise and the caller's fresh
+ * numbers were never read. The follow-up is started only after the current
+ * round has fully settled.
+ */
+function queueRefresh({ forceToken = false } = {}) {
+  if (refreshing) {
+    if (!pendingRefresh) pendingRefresh = { forceToken: Boolean(forceToken) };
+    else pendingRefresh.forceToken = pendingRefresh.forceToken || Boolean(forceToken);
+    return refreshing;
+  }
+  return refreshAndPaint({ forceToken });
 }
 
 async function refreshAndPaint({ forceToken = false } = {}) {
@@ -350,9 +374,12 @@ async function refreshAndPaint({ forceToken = false } = {}) {
     return await refreshing;
   } finally {
     refreshing = null;
-    // A queued follow-up from `tabs.onUpdated` would otherwise re-enter
-    // `refreshAndPaint` right after this round finished.
-    clearTimeout(tabRefreshTimer);
+    // Never discard a refresh that was requested while this round was running.
+    // Run it once after the round settles; events that arrive during the
+    // follow-up coalesce into the next one instead of piling up.
+    const next = pendingRefresh;
+    pendingRefresh = null;
+    if (next) queueMicrotask(() => void refreshAndPaint(next));
   }
 }
 
@@ -941,4 +968,3 @@ void ensureStatusAlarm();
 // Cheap when the stored schedule is fresh (< 24 h); the fetch itself is
 // throttled inside `ensurePricing()`.
 void ensurePricing();
-

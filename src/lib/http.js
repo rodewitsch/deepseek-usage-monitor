@@ -29,6 +29,10 @@ export async function requestJson(url, token, { platform = true } = {}) {
   try {
     response = await fetch(url, {
       method: 'GET',
+      // Usage changes continuously and the same URLs are queried by the open
+      // console tab as well. Never let the browser reuse a cached response:
+      // a stale 200 would otherwise keep replacing fresh numbers with old ones.
+      cache: 'no-store',
       credentials: 'include',
       headers,
       signal: controller.signal,
