@@ -33,7 +33,7 @@
     "csso": "^5.0.5",
     "html-minifier-terser": "^7.2.0",
     "standard-version": "^9.5.0",
-    "terser": "^5.49.0"
+    "terser": "^5.51.4"
   },
   "overrides": {
     "readdir-glob": "^4.0.0"
