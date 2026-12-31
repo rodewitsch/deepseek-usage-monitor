@@ -3,6 +3,13 @@
 All notable changes to this project are documented here.
 Format based on [Keep a Changelog](https://keepachangelog.com/), versioned with [SemVer](https://semver.org/).
 
+### [1.5.7](https://github.com/rodewitsch/deepseek-usage-monitor/compare/v1.5.6...v1.5.7) (2026-12-31)
+
+
+### Fixed
+
+* **usage:** keep refresh working while the usage tab is open ([81ba298](https://github.com/rodewitsch/deepseek-usage-monitor/commit/81ba298faae86d8912df2142a11c282377a08c73))
+
 ### [1.5.6](https://github.com/rodewitsch/deepseek-usage-monitor/compare/v1.5.5...v1.5.6) (2026-12-28)
 
 ### Added
