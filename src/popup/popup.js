@@ -30,7 +30,7 @@ import {
   normalisePricing,
   utcMinutes,
 } from '../lib/pricing.js';
-import { mergeScrapedSnapshot, scrapeFromPage } from '../lib/scrape.js';
+import { mergeScrapedSnapshot, pickFreshBalance, scrapeFromPage } from '../lib/scrape.js';
 import { getKeyRegistry, getSettings, getSnapshot, saveSettings, saveSnapshot } from '../lib/settings.js';
 
 const el = (id) => document.getElementById(id);
@@ -99,6 +99,11 @@ let keyRegistry = null;
 let lastRefresh = null;
 /** True while the popup's own refresh is in flight (the worker can take seconds). */
 let refreshingNow = false;
+/** Transient page-scrape preview shown only while refresh() is running. */
+let renderPreview = null;
+/** Render coalescing: never let an older async render overwrite a newer one. */
+let renderRequested = false;
+let renderLoop = null;
 
 init();
 
@@ -189,8 +194,8 @@ async function toggleKey(id) {
 async function refresh(interactive) {
   ui.refresh.classList.add('is-busy');
   refreshingNow = true;
-  const current = await getSnapshot();
-  renderStatus(current.snapshot, current.lastError);
+  renderPreview = null;
+  await render();
   try {
     // The page scrape is NOT stored here. It only paints a quick preview: the
     // worker below owns the snapshot, and writing a scrape first meant its
@@ -198,9 +203,10 @@ async function refresh(interactive) {
     // render the Today row (the card then read "0 tokens" until a lucky round).
     const scraped = await scrapeFromPage();
     if (scraped.ok) {
+      const current = await getSnapshot();
       const preview = mergeScrapedSnapshot(scraped.data, current.snapshot);
-      renderStatus(preview, null);
-      renderSummary(preview, selectedKeys(preview?.usage, settings));
+      renderPreview = { snapshot: preview, lastError: null };
+      await render();
     }
 
     // Per-day / per-key numbers only exist in the console API, so always ask
@@ -214,6 +220,7 @@ async function refresh(interactive) {
     // Service worker may be asleep — it wakes up for the message anyway.
   } finally {
     refreshingNow = false;
+    renderPreview = null;
     ui.refresh.classList.remove('is-busy');
     await render();
   }
@@ -234,9 +241,35 @@ async function applyScrapedSnapshot(page) {
 // not render (e.g. the Today row while the console sits on another period), and
 // storing that overwrote the API's hourly token count for good.
 
-async function render() {
+/**
+ * Serialises renders and coalesces bursts of storage events. Overlapping
+ * async renders used to finish out of order, letting an older snapshot repaint
+ * the popup after a newer balance had already arrived.
+ */
+function render() {
+  renderRequested = true;
+  if (!renderLoop) {
+    renderLoop = (async () => {
+      while (renderRequested) {
+        renderRequested = false;
+        await renderNow();
+      }
+    })().finally(() => {
+      renderLoop = null;
+    });
+  }
+  return renderLoop;
+}
+
+async function renderNow() {
   settings = await getSettings();
-  const { snapshot, lastError } = await getSnapshot();
+  const stored = await getSnapshot();
+  // A page-scrape preview stays on screen while refresh() runs, but a balance
+  // persisted by the worker in the meantime is newer and must win.
+  const snapshot = renderPreview
+    ? pickFreshBalance(renderPreview.snapshot, stored.snapshot)
+    : stored.snapshot;
+  const lastError = renderPreview ? renderPreview.lastError : stored.lastError;
   history = snapshot?.ledger || null;
   if (!keyRegistry) keyRegistry = await getKeyRegistry();
   const selected = selectedKeys(snapshot?.usage, settings);
@@ -821,10 +854,23 @@ function renderSummary(snapshot, selected) {
   const usage = snapshot?.usage;
   const balance = snapshot?.balance;
 
+  // The wallet balance is independent from usage: show a freshly fetched
+  // balance even when the usage endpoints are still failing/unavailable.
+  ui.balance.textContent = balance
+    ? formatMoney(balance.total, balance.currency, { decimals: settings.showDecimals })
+    : '—';
+  if (balance) {
+    ui.balanceDetail.textContent = t('balancePaidBonus', [
+      formatMoney(balance.toppedUp, balance.currency, { decimals: settings.showDecimals }),
+      formatMoney(balance.granted, balance.currency, { decimals: settings.showDecimals }),
+    ]);
+  } else {
+    ui.balanceDetail.textContent = usage ? t('balanceUnavailable') : t('signInPrompt');
+  }
+
   if (!usage) {
-    ui.balance.textContent = '—';
-    ui.balanceDetail.textContent = t('signInPrompt');
     ui.todayCost.textContent = '—';
+    ui.todayCost.classList.remove('is-unknown');
     ui.todayTokens.textContent = '—';
     return;
   }
@@ -835,16 +881,6 @@ function renderSummary(snapshot, selected) {
   const unknown = usage.todayUnknown || usage.todayCost === null || usage.todayCost === undefined;
   const todayCost = unknown ? null : selected.length ? sum('todayCost') : usage.todayCost;
   const todayTokens = unknown ? null : selected.length ? sum('todayTokens') : usage.todayTokens;
-
-  ui.balance.textContent = balance
-    ? formatMoney(balance.total, balance.currency, { decimals: settings.showDecimals })
-    : '—';
-  ui.balanceDetail.textContent = balance
-    ? t('balancePaidBonus', [
-        formatMoney(balance.toppedUp, balance.currency, { decimals: settings.showDecimals }),
-        formatMoney(balance.granted, balance.currency, { decimals: settings.showDecimals }),
-      ])
-    : t('balanceUnavailable');
 
   ui.todayCost.textContent = formatMoney(todayCost, usage.currency, { decimals: settings.showDecimals });
   ui.todayCost.classList.toggle('is-unknown', unknown);

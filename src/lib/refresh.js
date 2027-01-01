@@ -43,36 +43,38 @@ export async function refreshUsage({ forceToken = false, reason = null } = {}) {
     };
   }
 
-  let balancePayload;
-  let usage;
-  try {
-    ({ balancePayload, usage } = await load(token, settings));
-  } catch (error) {
-    const normalised = normaliseError(error);
-    // A cached token can go stale (or be the wrong key). Drop it, re-read the
-    // session from the browser and try exactly once more.
-    if (normalised.kind === 'auth' && !forceToken) {
-      console.warn('[DeepSeek Usage] token rejected, re-reading the session');
-      await clearToken();
-      const retry = await discoverPlatformToken({ force: true });
-      if (retry.token && retry.token !== token) {
-        token = retry.token;
-        source = retry.source;
-        try {
-          ({ balancePayload, usage } = await load(token, settings));
-        } catch (retryError) {
-          return failWith(retryError);
-        }
-      } else {
-        // Re-reading produced the same token (or none): the session itself is
-        // invalid, so never keep feeding the same rejected token to the API.
-        await clearToken();
-        return failWith(normalised);
-      }
+  let outcome = await load(token, settings);
+  const authError =
+    outcome.balanceError?.kind === 'auth'
+      ? outcome.balanceError
+      : outcome.usageError?.kind === 'auth'
+        ? outcome.usageError
+        : null;
+  // A cached token can go stale (or be the wrong key). Drop it, re-read the
+  // session from the browser and try exactly once more. The balance is fetched
+  // before this retry and may already have been persisted from the old token;
+  // a successful retry overwrites it with the fresh account's figures.
+  if (authError && !forceToken) {
+    console.warn('[DeepSeek Usage] token rejected, re-reading the session');
+    await clearToken();
+    const retry = await discoverPlatformToken({ force: true });
+    if (retry.token && retry.token !== token) {
+      token = retry.token;
+      source = retry.source;
+      outcome = await load(token, settings);
     } else {
-      return failWith(normalised);
+      // Re-reading produced the same token (or none): the session itself is
+      // invalid, so never keep feeding the same rejected token to the API.
+      await clearToken();
+      return failWith(authError);
     }
   }
+
+  if (outcome.balanceError || outcome.usageError) {
+    return failWith(primaryError(outcome.balanceError, outcome.usageError));
+  }
+
+  const { balance, usage } = outcome;
 
   const now = new Date();
   const todayKey = localDayKey(now);
@@ -85,7 +87,8 @@ export async function refreshUsage({ forceToken = false, reason = null } = {}) {
     updatedAt: Date.now(),
     todayKey,
     tokenSource: source,
-    balance: parseBalance(balancePayload),
+    balance,
+    balanceUpdatedAt: outcome.balanceAt || Date.now(),
     usage,
     // The day-by-day ledger is read from the API in 31-day chunks (see
     // `ledger.js`), so nothing is accumulated locally. A failure there must
@@ -117,11 +120,63 @@ export async function buildLedger(token, todayKey = localDayKey()) {
 
 async function load(token, settings) {
   const now = new Date();
-  const [balancePayload, usage] = await Promise.all([
-    requestPlatformJson(ENDPOINTS.userSummary, token),
-    fetchUsageByKey(token, { windowDays: settings.windowDays, now }),
+  let balanceAt = 0;
+
+  // The wallet balance is independent of usage and the day-by-day ledger.
+  // Persist it as soon as its request resolves, BEFORE waiting for usage: a
+  // slow/failing usage endpoint (or the 12-request ledger afterwards) must not
+  // keep a valid balance from being stored and painted.
+  const balanceTask = requestPlatformJson(ENDPOINTS.userSummary, token)
+    .then(parseBalance)
+    .then(async (balance) => {
+      balanceAt = Date.now();
+      await persistBalance(balance, balanceAt);
+      return balance;
+    });
+
+  const usageTask = fetchUsageByKey(token, { windowDays: settings.windowDays, now });
+
+  const [balanceResult, usageResult] = await Promise.allSettled([
+    balanceTask,
+    usageTask,
   ]);
-  return { balancePayload, usage };
+
+  return {
+    balance: balanceResult.status === 'fulfilled' ? balanceResult.value : null,
+    balanceAt,
+    usage: usageResult.status === 'fulfilled' ? usageResult.value : null,
+    balanceError: balanceResult.status === 'rejected' ? normaliseError(balanceResult.reason) : null,
+    usageError: usageResult.status === 'rejected' ? normaliseError(usageResult.reason) : null,
+  };
+}
+
+/**
+ * Writes a freshly fetched balance into the stored snapshot immediately.
+ * The old `updatedAt` is deliberately left untouched: usage in that snapshot
+ * may still be stale, so only a complete round may claim the snapshot is fresh.
+ */
+async function persistBalance(balance, fetchedAt) {
+  const previous = await getSnapshot();
+  const next = {
+    ...(previous.snapshot || {}),
+    balance,
+    balanceUpdatedAt: fetchedAt,
+  };
+  await saveSnapshot(next, previous.lastError);
+}
+
+/**
+ * Chooses which error best explains a failed round. Auth and WAF deserve
+ * priority because the caller has dedicated recovery paths for them; a
+ * transient error on one endpoint must not hide a blocked session.
+ */
+function primaryError(balanceError, usageError) {
+  if (!balanceError) return usageError;
+  if (!usageError) return balanceError;
+  const priority = { auth: 0, waf: 1, transient: 2, network: 3, api: 4, parse: 5 };
+  const balanceRank = priority[balanceError.kind] ?? 6;
+  const usageRank = priority[usageError.kind] ?? 6;
+  return usageRank < balanceRank ? usageError : balanceError;
 }
 
 /**

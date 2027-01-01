@@ -136,6 +136,12 @@ export function mergeScrapedSnapshot(page, previousSnapshot, { tokenSource = 'pa
   const nextCurrency = String(page.todayCurrency || page.windowCurrency || page.currency || previousUsage.currency || '')
     .toUpperCase();
   const currencyChanged = Boolean(nextCurrency) && nextCurrency !== String(previousUsage.currency || '').toUpperCase();
+  const hasBalance =
+    page.balance !== null &&
+    page.balance !== undefined &&
+    page.balance !== '' &&
+    Number.isFinite(Number(page.balance));
+  const capturedAt = Number(page.capturedAt) || Date.now();
 
   return {
     ...(previousSnapshot || {}),
@@ -144,13 +150,21 @@ export function mergeScrapedSnapshot(page, previousSnapshot, { tokenSource = 'pa
     tokenSource,
     scraped: true,
     stale: false,
-    balance: {
-      currency: page.currency,
-      total: page.balance,
-      toppedUp: page.toppedUp ?? 0,
-      granted: page.granted ?? 0,
-      isAvailable: page.balance > 0,
-    },
+    balance: hasBalance
+      ? {
+          currency: page.currency,
+          total: Number(page.balance),
+          toppedUp: page.toppedUp ?? 0,
+          granted: page.granted ?? 0,
+          isAvailable: Number(page.balance) > 0,
+        }
+      : previousSnapshot?.balance || null,
+    // Compared by `pickFreshBalance()` when the API round fails after the
+    // page was read: whichever source saw the wallet balance more recently
+    // wins, so an early API persist is never rolled back by an older scrape.
+    balanceUpdatedAt: hasBalance
+      ? capturedAt
+      : previousSnapshot?.balanceUpdatedAt || null,
     usage: {
       ...previousUsage,
       currency: nextCurrency || previousUsage.currency,
@@ -164,5 +178,23 @@ export function mergeScrapedSnapshot(page, previousSnapshot, { tokenSource = 'pa
       requests: page.requests ?? null,
       source: 'page',
     },
+  };
+}
+
+/**
+ * Picks the balance from `candidate` when it is newer than the one already in
+ * `snapshot`. Used when both a page scrape and a partially failed API round
+ * are available: the scrape supplies fresh usage, while the API may have
+ * persisted the wallet balance a moment later.
+ */
+export function pickFreshBalance(snapshot, candidate) {
+  if (!snapshot || !candidate?.balance) return snapshot;
+  const currentAt = Number(snapshot.balanceUpdatedAt) || 0;
+  const candidateAt = Number(candidate.balanceUpdatedAt) || 0;
+  if (candidateAt <= currentAt) return snapshot;
+  return {
+    ...snapshot,
+    balance: candidate.balance,
+    balanceUpdatedAt: candidate.balanceUpdatedAt,
   };
 }

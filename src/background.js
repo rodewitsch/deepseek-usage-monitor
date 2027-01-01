@@ -7,7 +7,8 @@ import { t } from './lib/i18n.js';
 import { ensureCatalog } from './lib/locales.js';
 import { PRICING_RETRY_MS, PRICING_TTL_MS, fetchPricingSchedule, normalisePricing } from './lib/pricing.js';
 import { refreshUsage } from './lib/refresh.js';
-import { refreshFromPage } from './lib/scrape.js';
+import { createRefreshQueue } from './lib/refresh-queue.js';
+import { pickFreshBalance, refreshFromPage } from './lib/scrape.js';
 import {
   getKeyRegistry,
   getSettings,
@@ -37,9 +38,6 @@ const SESSION_TAB_COOLDOWN_MS = 60 * 60 * 1000;
 const WAF_RENEW_WAIT = 8000;
 /** How many times the API is asked again after a renewal was started. */
 const WAF_RETRY_ATTEMPTS = 2;
-let refreshing = null;
-/** A refresh requested by a tab/cookie event while one is already in flight. */
-let pendingRefresh = null;
 let statusChecking = null;
 /** Epoch ms of the last automatic console tab (persisted in storage.local). */
 let lastSessionTabAt = 0;
@@ -210,26 +208,23 @@ function waitForPage(tabId, timeoutMs) {
   });
 }
 
+const refreshCoordinator = createRefreshQueue(runRefreshRound);
+
 /**
- * Runs a background refresh, or remembers a single follow-up when one is
- * already in flight. Previously such a request (e.g. the one triggered by
- * opening the usage tab) was dropped when it coincided with another round:
- * `refreshAndPaint()` returned the in-flight promise and the caller's fresh
- * numbers were never read. The follow-up is started only after the current
- * round has fully settled.
+ * Every refresh trigger goes through one queue: an in-flight round is shared by
+ * callers that arrived before it started, and anything requested while it runs
+ * coalesces into exactly one follow-up. Callers waiting on that follow-up get
+ * its result instead of the older in-flight answer.
  */
+function refreshAndPaint({ forceToken = false } = {}) {
+  return refreshCoordinator.request({ forceToken });
+}
+
 function queueRefresh({ forceToken = false } = {}) {
-  if (refreshing) {
-    if (!pendingRefresh) pendingRefresh = { forceToken: Boolean(forceToken) };
-    else pendingRefresh.forceToken = pendingRefresh.forceToken || Boolean(forceToken);
-    return refreshing;
-  }
   return refreshAndPaint({ forceToken });
 }
 
-async function refreshAndPaint({ forceToken = false } = {}) {
-  if (refreshing) return refreshing;
-  refreshing = (async () => {
+async function runRefreshRound({ forceToken = false } = {}) {
     const settings = await getSettings();
 
     // The DeepSeek service status is independent of the console session, so it
@@ -271,13 +266,6 @@ async function refreshAndPaint({ forceToken = false } = {}) {
         };
       }
     }
-
-    const current = result.snapshot;
-    if (scraped.snapshot && current) {
-      await paintBadge(computeBadge(withErrorKind(current, null), settings));
-      await afterSuccessfulRefresh(current, settings);
-    }
-
 
     // 3. No session at all → nothing that is read locally can help, and the
     //    pages this extension already has open may not even be signed in. The
@@ -359,7 +347,13 @@ async function refreshAndPaint({ forceToken = false } = {}) {
     //    storage used to keep the popup saying "cached data" for hours.
     diagnostic.reason = result.lastError.reason || diagnostic.reason || 'refresh-failed';
     const effective = result.lastError.kind === 'waf' ? null : result.lastError;
-    const snapshot = scraped.snapshot || result.snapshot;
+    // A fresh balance may already have been persisted by the API round before
+    // usage failed. Do not let an older page scrape roll it back: overlay the
+    // newer balance by timestamp, while keeping the scrape's fresher usage.
+    let snapshot = scraped.snapshot || result.snapshot;
+    if (scraped.snapshot && result.snapshot) {
+      snapshot = pickFreshBalance(scraped.snapshot, result.snapshot);
+    }
     if (snapshot) await saveSnapshot(snapshot, effective);
     await paintBadge(computeBadge(withErrorKind(snapshot, effective), settings));
     return {
@@ -369,18 +363,6 @@ async function refreshAndPaint({ forceToken = false } = {}) {
       reason: diagnostic.reason,
       openedTab: diagnostic.openedTab,
     };
-  })();
-  try {
-    return await refreshing;
-  } finally {
-    refreshing = null;
-    // Never discard a refresh that was requested while this round was running.
-    // Run it once after the round settles; events that arrive during the
-    // follow-up coalesce into the next one instead of piling up.
-    const next = pendingRefresh;
-    pendingRefresh = null;
-    if (next) queueMicrotask(() => void refreshAndPaint(next));
-  }
 }
 
 /**
@@ -476,6 +458,8 @@ function applyApiNumbers(snapshot, apiSnapshot) {
     scraped: false,
     stale: false,
     balance: apiSnapshot.balance || snapshot.balance,
+    balanceUpdatedAt:
+      apiSnapshot.balanceUpdatedAt || snapshot.balanceUpdatedAt || apiSnapshot.updatedAt || null,
     ledger: apiSnapshot.ledger || snapshot.ledger,
     usage: {
       ...snapshot.usage,
